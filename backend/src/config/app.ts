@@ -8,7 +8,9 @@ export const config = {
   env: process.env.NODE_ENV || 'development',
   jwtSecret: process.env.JWT_SECRET || 'supersecret',
   jwtExpiration: process.env.JWT_EXPIRATION_MS ? parseInt(process.env.JWT_EXPIRATION_MS, 10) : 7 * 24 * 60 * 60 * 1000,
-  corsOrigin: process.env.CORS_ORIGIN || '*',
+  corsOrigin: process.env.CORS_ORIGIN?.includes(',') 
+    ? process.env.CORS_ORIGIN.split(',').map(o => o.trim())
+    : process.env.CORS_ORIGIN || '*',
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME,
     apiKey: process.env.CLOUDINARY_API_KEY,
