@@ -9,4 +9,15 @@ export const config = {
   jwtSecret: process.env.JWT_SECRET || 'supersecret',
   jwtExpiration: process.env.JWT_EXPIRATION_MS ? parseInt(process.env.JWT_EXPIRATION_MS, 10) : 7 * 24 * 60 * 60 * 1000,
   corsOrigin: process.env.CORS_ORIGIN || '*',
+  cloudinary: {
+    cloudName: process.env.CLOUDINARY_CLOUD_NAME,
+    apiKey: process.env.CLOUDINARY_API_KEY,
+    apiSecret: process.env.CLOUDINARY_API_SECRET,
+    folder: process.env.CLOUDINARY_FOLDER || 'hhgoa',
+  },
+  rateLimit: {
+    global: parseInt(process.env.RATE_LIMIT_GLOBAL || '100', 10),
+    uploadSignature: parseInt(process.env.RATE_LIMIT_UPLOAD_SIGNATURE || '5', 10),
+    serveImage: parseInt(process.env.RATE_LIMIT_SERVE_IMAGE || '60', 10),
+  }
 };

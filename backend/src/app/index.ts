@@ -36,6 +36,10 @@ export function buildApp(): FastifyInstance {
   });
   app.register(helmet);
   app.register(require('@fastify/cookie'));
+  app.register(require('@fastify/rate-limit'), {
+    max: config.rateLimit.global,
+    timeWindow: '1 minute',
+  });
 
   // Register Routes
   app.register(require('../modules/auth/routes/auth.routes').authRoutes, { prefix: '/api/v1/auth' });
@@ -44,6 +48,7 @@ export function buildApp(): FastifyInstance {
   app.register(require('../modules/schema/routes/schema.routes').schemaRoutes, { prefix: '/api/v1' });
   app.register(require('../modules/version/routes/version.routes').versionRoutes, { prefix: '/api/v1' });
   app.register(require('../modules/parser/routes/parser.routes').parserRoutes, { prefix: '/api/v1' });
+  app.register(require('../modules/image/routes/image.routes').imageRoutes, { prefix: '/api/v1/images' });
 
   // Health check routes
   const healthCheck = async () => ({
