@@ -4,9 +4,10 @@ import { ImageService } from '../service/image.service';
 export class ImageController {
   constructor(private imageService: ImageService) {}
 
-  generateUploadSignature = async (req: FastifyRequest, reply: FastifyReply) => {
+  generateUploadSignature = async (req: FastifyRequest<{ Querystring: { publicId?: string } }>, reply: FastifyReply) => {
     try {
-      const result = this.imageService.generateUploadSignature();
+      const { publicId } = req.query;
+      const result = this.imageService.generateUploadSignature(publicId);
       return reply.send({ success: true, data: result });
     } catch (error) {
       req.log.error(error);

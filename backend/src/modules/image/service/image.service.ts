@@ -8,14 +8,21 @@ cloudinary.config({
 });
 
 export class ImageService {
-  generateUploadSignature() {
+  generateUploadSignature(publicId?: string) {
     const timestamp = Math.round(new Date().getTime() / 1000);
     const folder = config.cloudinary.folder;
+    
+    const paramsToSign: Record<string, any> = {
+      timestamp,
+      folder,
+    };
+    
+    if (publicId) {
+      paramsToSign.public_id = publicId;
+    }
+
     const signature = cloudinary.utils.api_sign_request(
-      {
-        timestamp,
-        folder,
-      },
+      paramsToSign,
       config.cloudinary.apiSecret!
     );
 
@@ -25,6 +32,7 @@ export class ImageService {
       cloudName: config.cloudinary.cloudName,
       apiKey: config.cloudinary.apiKey,
       folder,
+      ...(publicId && { public_id: publicId })
     };
   }
 
