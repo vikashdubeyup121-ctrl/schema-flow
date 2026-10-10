@@ -49,7 +49,7 @@ export class DiagramRepository {
   }
 
   async findById(id: string): Promise<any | null> {
-    return this.prisma.diagram.findFirst({
+    const diagram = await this.prisma.diagram.findFirst({
       where: { id, deletedAt: null },
       include: { 
         updatedByUser: { select: { name: true } },
@@ -58,14 +58,96 @@ export class DiagramRepository {
         } 
       },
     });
+
+    if (diagram && (!diagram.dslText || diagram.dslText.trim() === '')) {
+      if (diagram.activeDraftVersionId) {
+        const draftVersion = await this.findVersionById(diagram.activeDraftVersionId);
+        if (draftVersion && draftVersion.dslText) {
+          diagram.dslText = draftVersion.dslText;
+          // Also set publishedDslText if it's null
+          if (!diagram.publishedDslText && diagram.latestPublishedVersionId) {
+            const pubVersion = await this.findVersionById(diagram.latestPublishedVersionId);
+            if (pubVersion && pubVersion.dslText) {
+              diagram.publishedDslText = pubVersion.dslText;
+            }
+          }
+          await this.prisma.diagram.update({
+            where: { id },
+            data: { 
+              dslText: diagram.dslText,
+              publishedDslText: diagram.publishedDslText
+            }
+          });
+        }
+      }
+    }
+    return diagram;
   }
 
   
   async findVersionById(versionId: string): Promise<any | null> {
-    return this.prisma.diagramVersion.findFirst({
+    const version = await this.prisma.diagramVersion.findFirst({
       where: { id: versionId },
       include: { publishedByUser: { select: { name: true, email: true } } }
     });
+
+    if (version && (!version.dslText || version.dslText.trim() === '')) {
+      // Legacy version support: generate DSL from relational tables
+      const tables = await this.prisma.schemaTable.findMany({
+        where: { versionId },
+        include: { columns: { orderBy: { position: 'asc' } } }
+      });
+      const notes = await this.prisma.schemaNote.findMany({
+        where: { versionId }
+      });
+      const relationships = await this.prisma.schemaRelationship.findMany({
+        where: { versionId },
+        include: { sourceTable: true, sourceColumn: true, targetTable: true, targetColumn: true }
+      });
+
+      let dsl = '';
+      for (const table of tables) {
+        dsl += `Table ${table.name} {\n`;
+        if (table.color) dsl += `  // @color: ${table.color}\n`;
+        for (const col of table.columns) {
+          const constraints = [];
+          if (col.primaryKey) constraints.push('pk');
+          else if (!col.nullable) constraints.push('not null');
+          if (col.uniqueKey) constraints.push('unique');
+          if (col.defaultValue) constraints.push(`default: \`${col.defaultValue}\``);
+          if (col.note) constraints.push(`note: "${col.note}"`);
+          const constraintStr = constraints.length > 0 ? ` [${constraints.join(', ')}]` : '';
+          dsl += `  ${col.name} ${col.datatype.toLowerCase()}${constraintStr}\n`;
+        }
+        dsl += `}\n\n`;
+      }
+
+      for (const note of notes) {
+        dsl += `Note "${note.title || 'Note'}" {\n`;
+        if (note.color) dsl += `  // @color: ${note.color}\n`;
+        dsl += `  '${note.markdown || ''}'\n`;
+        dsl += `}\n\n`;
+      }
+
+      for (const rel of relationships) {
+        const type = rel.relationshipType === 'ONE_TO_MANY' ? '>' : rel.relationshipType === 'MANY_TO_ONE' ? '<' : '-';
+        if (rel.sourceTable && rel.sourceColumn && rel.targetTable && rel.targetColumn) {
+          dsl += `Ref: ${rel.sourceTable.name}.${rel.sourceColumn.name} ${type} ${rel.targetTable.name}.${rel.targetColumn.name}\n`;
+        }
+      }
+
+      version.dslText = dsl.trim();
+      
+      // Optionally save it back to DB so we don't have to compute it again
+      if (version.dslText) {
+        await this.prisma.diagramVersion.update({
+          where: { id: versionId },
+          data: { dslText: version.dslText }
+        });
+      }
+    }
+
+    return version;
   }
 
   async findByProject(projectId: string): Promise<any[]> {
