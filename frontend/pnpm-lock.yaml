@@ -26,6 +26,9 @@ importers:
       '@codemirror/view':
         specifier: ^6.43.6
         version: 6.44.5
+      '@lezer/highlight':
+        specifier: ^1.2.5
+        version: 1.2.5
       '@tanstack/react-query':
         specifier: ^5.101.4
         version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
