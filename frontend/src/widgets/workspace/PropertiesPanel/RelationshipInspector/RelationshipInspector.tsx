@@ -14,9 +14,10 @@ const RELATIONSHIP_TYPE_LABELS: Record<RelationshipType, string> = {
   ONE_TO_ONE: 'One to One',
   ONE_TO_MANY: 'One to Many',
   MANY_TO_ONE: 'Many to One',
+  MANY_TO_MANY: 'Many to Many',
 };
 
-const RELATIONSHIP_TYPES: RelationshipType[] = ['ONE_TO_ONE', 'ONE_TO_MANY', 'MANY_TO_ONE'];
+const RELATIONSHIP_TYPES: RelationshipType[] = ['ONE_TO_ONE', 'ONE_TO_MANY', 'MANY_TO_ONE', 'MANY_TO_MANY'];
 
 export const RelationshipInspector = memo(function RelationshipInspector({
   relationshipId,

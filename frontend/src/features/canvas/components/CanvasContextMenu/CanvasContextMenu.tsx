@@ -176,6 +176,7 @@ export function CanvasContextMenu({
             <MenuItem label="One to One" onClick={() => handleChangeRelType('ONE_TO_ONE')} />
             <MenuItem label="One to Many" onClick={() => handleChangeRelType('ONE_TO_MANY')} />
             <MenuItem label="Many to One" onClick={() => handleChangeRelType('MANY_TO_ONE')} />
+            <MenuItem label="Many to Many" onClick={() => handleChangeRelType('MANY_TO_MANY')} />
             <Separator />
             <MenuItem
               label="Delete Relationship"

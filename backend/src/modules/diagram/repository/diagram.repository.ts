@@ -130,7 +130,15 @@ export class DiagramRepository {
       }
 
       for (const rel of relationships) {
-        const type = rel.relationshipType === 'ONE_TO_MANY' ? '>' : rel.relationshipType === 'MANY_TO_ONE' ? '<' : '-';
+        const core =
+          rel.relationshipType === 'MANY_TO_ONE'
+            ? '>'
+            : rel.relationshipType === 'ONE_TO_MANY'
+              ? '<'
+              : rel.relationshipType === 'MANY_TO_MANY'
+                ? '<>'
+                : '-';
+        const type = `${(rel as any).leftOptional ? '?' : ''}${core}${(rel as any).rightOptional ? '?' : ''}`;
         if (rel.sourceTable && rel.sourceColumn && rel.targetTable && rel.targetColumn) {
           dsl += `Ref: ${rel.sourceTable.name}.${rel.sourceColumn.name} ${type} ${rel.targetTable.name}.${rel.targetColumn.name}\n`;
         }
@@ -213,6 +221,7 @@ export class DiagramRepository {
               primaryKey: col.primaryKey,
               uniqueKey: col.unique,
               defaultValue: col.defaultValue,
+              note: col.note ?? null,
               position: colIdx,
             };
           });
@@ -223,7 +232,8 @@ export class DiagramRepository {
               versionId: diagram.activeDraftVersionId,
               lineageId: tableId,
               name: table.name,
-              color: '#4f46e5', // default color or compute from name
+              color: table.color || '#4f46e5',
+              description: table.note ?? null,
               x: data.nodesData?.[table.name]?.x ?? 0,
               y: data.nodesData?.[table.name]?.y ?? 0,
               columns: {
@@ -243,7 +253,8 @@ export class DiagramRepository {
           if (sourceTableId && sourceColumnId && targetTableId && targetColumnId) {
             const relType =
               ref.type === '>' ? 'MANY_TO_ONE' :
-              ref.type === '<' ? 'ONE_TO_MANY' : 'ONE_TO_ONE';
+              ref.type === '<' ? 'ONE_TO_MANY' :
+              ref.type === '<>' ? 'MANY_TO_MANY' : 'ONE_TO_ONE';
 
             const relId = crypto.randomUUID();
             await tx.schemaRelationship.create({
@@ -256,6 +267,8 @@ export class DiagramRepository {
                 targetTableId,
                 targetColumnId,
                 relationshipType: relType,
+                leftOptional: ref.leftOptional ?? false,
+                rightOptional: ref.rightOptional ?? false,
               },
             });
           }

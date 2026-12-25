@@ -48,13 +48,20 @@ function serializeNote(data: NoteNodeData): string {
   return lines.join('\n');
 }
 
-function relationshipTypeToRefSymbol(type: string): string {
-  switch (type) {
-    case 'ONE_TO_MANY': return '>';
-    case 'MANY_TO_ONE': return '<';
-    case 'ONE_TO_ONE': return '-';
-    default: return '>';
-  }
+function relationshipTypeToRefSymbol(
+  type: string,
+  leftOptional?: boolean,
+  rightOptional?: boolean,
+): string {
+  const core =
+    type === 'ONE_TO_MANY'
+      ? '<'
+      : type === 'MANY_TO_ONE'
+        ? '>'
+        : type === 'MANY_TO_MANY'
+          ? '<>'
+          : '-';
+  return `${leftOptional ? '?' : ''}${core}${rightOptional ? '?' : ''}`;
 }
 
 export function serializeToDsl(nodes: Node[], edges: Edge[]): string {
@@ -96,7 +103,11 @@ export function serializeToDsl(nodes: Node[], edges: Edge[]): string {
     const sourceColName = sourceCol?.name ?? sourceColId;
     const targetColName = targetCol?.name ?? targetColId;
 
-    const symbol = relationshipTypeToRefSymbol(data.relationshipType);
+    const symbol = relationshipTypeToRefSymbol(
+      data.relationshipType,
+      data.leftOptional,
+      data.rightOptional,
+    );
     refLines.push(`Ref: ${sourceData.name}.${sourceColName} ${symbol} ${targetData.name}.${targetColName}`);
   }
 

@@ -1,4 +1,5 @@
 import type { ReviewState } from '@/features/canvas/types/Canvas';
+import type { TableRecordPreview } from '@/features/canvas/types/CanvasNode';
 import type { Point } from '@/shared/types/Geometry';
 
 export interface TableData {
@@ -10,4 +11,6 @@ export interface TableData {
   width: number;
   reviewState: ReviewState;
   columnIds: string[];
+  records?: TableRecordPreview[];
+  note?: string | null;
 }

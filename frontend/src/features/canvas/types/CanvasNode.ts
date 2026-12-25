@@ -2,6 +2,7 @@ import type { ReviewState, RelationshipType } from './Canvas';
 
 export type ColumnDataType =
   | 'INT'
+  | 'INTEGER'
   | 'BIGINT'
   | 'SMALLINT'
   | 'DECIMAL'
@@ -19,7 +20,19 @@ export type ColumnDataType =
   | 'JSONB'
   | 'BYTEA'
   | 'SERIAL'
-  | 'BIGSERIAL';
+  | 'BIGSERIAL'
+  | (string & {});
+
+export interface TableRecordPreview {
+  columns: string[];
+  rows: string[][];
+  isExample?: boolean;
+}
+
+export interface EnumValueItem {
+  name: string;
+  note?: string | null;
+}
 
 export interface CanvasColumn {
   id: string;
@@ -31,6 +44,8 @@ export interface CanvasColumn {
   unique: boolean;
   defaultValue: string | null;
   note: string | null;
+  enumName?: string | null;
+  enumValues?: EnumValueItem[];
   reviewState: ReviewState;
   position: number;
 }
@@ -42,6 +57,14 @@ export interface TableNodeData extends Record<string, unknown> {
   collapsed: boolean;
   reviewState: ReviewState;
   columns: CanvasColumn[];
+  records?: TableRecordPreview[];
+  note?: string | null;
+}
+
+export interface EnumNodeData extends Record<string, unknown> {
+  enumId: string;
+  name: string;
+  values: EnumValueItem[];
 }
 
 export interface NoteNodeData extends Record<string, unknown> {
@@ -59,5 +82,9 @@ export interface RelationshipEdgeData extends Record<string, unknown> {
   relationshipType: RelationshipType;
   sourceColumnId: string;
   targetColumnId: string;
+  leftOptional?: boolean;
+  rightOptional?: boolean;
+  onDelete?: string;
+  onUpdate?: string;
   reviewState: ReviewState;
 }
