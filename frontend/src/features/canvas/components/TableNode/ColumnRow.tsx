@@ -2,18 +2,20 @@ import { memo, type ReactNode } from 'react';
 import { Handle, Position } from '@/lib/reactflow';
 import type { ColumnRowProps } from './TableNode.types';
 import { REVIEW_STATE_COLORS } from '../../constants/canvas.constants';
+import { PopoverTooltip } from '@/shared/components/Tooltip/PopoverTooltip';
+import { FileText } from 'lucide-react';
 
 function KeyBadge({ isPrimary, isForeign }: { isPrimary: boolean; isForeign: boolean }): ReactNode {
   if (isPrimary) {
     return (
-      <span className="text-[10px] font-bold text-yellow-400 uppercase leading-none" title="Primary Key">
+      <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase leading-none" title="Primary Key">
         PK
       </span>
     );
   }
   if (isForeign) {
     return (
-      <span className="text-[10px] font-bold text-blue-400 uppercase leading-none" title="Foreign Key">
+      <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase leading-none" title="Foreign Key">
         FK
       </span>
     );
@@ -25,6 +27,18 @@ export const ColumnRow = memo(function ColumnRow({ column, tableId, isHovered: _
   const isDeleted = column.reviewState === 'deleted';
   const reviewColor = REVIEW_STATE_COLORS[column.reviewState];
   const showReviewBar = column.reviewState !== 'published';
+  const hasEnum = (column.enumValues?.length ?? 0) > 0;
+
+  const enumTooltipContent = hasEnum ? (
+    <div className="space-y-1 min-w-[140px]">
+      {column.enumValues?.map((v) => (
+        <div key={v.name} className="flex items-center justify-between gap-3 font-mono text-[11px]">
+          <span className="text-foreground">{v.name}</span>
+          {v.note && <span className="text-muted-foreground font-sans">{v.note}</span>}
+        </div>
+      ))}
+    </div>
+  ) : null;
 
   return (
     <div
@@ -55,19 +69,39 @@ export const ColumnRow = memo(function ColumnRow({ column, tableId, isHovered: _
         <KeyBadge isPrimary={column.primaryKey} isForeign={column.foreignKey} />
       </div>
 
-      {/* Column name */}
-      <span
-        className={`flex-1 text-xs text-foreground truncate ${isDeleted ? 'line-through' : ''}`}
-        title={column.name}
-      >
-        {column.name}
-      </span>
+      {/* Column name + optional note icon */}
+      <div className="flex-1 min-w-0 flex items-center gap-1.5">
+        <span
+          className={`text-xs text-foreground truncate ${isDeleted ? 'line-through' : ''}`}
+          title={column.name}
+        >
+          {column.name}
+        </span>
+        {column.note && (
+          <PopoverTooltip title="Column Note" content={column.note} className="inline-flex shrink-0">
+            <FileText size={11} className="text-muted-foreground hover:text-foreground transition-colors" />
+          </PopoverTooltip>
+        )}
+      </div>
 
-      {/* Data type */}
-      <span className="text-[11px] text-muted-foreground shrink-0 ml-2">
-        {column.dataType}
-        {column.nullable ? '' : '!'}
-      </span>
+      {/* Data type (with Enum hover preview if matched) */}
+      {hasEnum ? (
+        <PopoverTooltip
+          title={`Enum: ${column.enumName ?? column.dataType.toLowerCase()}`}
+          content={enumTooltipContent}
+          className="inline-flex shrink-0 ml-2"
+        >
+          <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-violet-500/12 text-violet-700 dark:text-violet-300 border border-violet-500/25 cursor-help">
+            {column.dataType}
+            {column.nullable ? '' : '!'}
+          </span>
+        </PopoverTooltip>
+      ) : (
+        <span className="text-[11px] text-muted-foreground shrink-0 ml-2">
+          {column.dataType}
+          {column.nullable ? '' : '!'}
+        </span>
+      )}
 
       {/* Connection handle — source (right) */}
       <Handle

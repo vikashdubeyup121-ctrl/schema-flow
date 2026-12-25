@@ -9,11 +9,11 @@ interface BadgeProps {
 }
 
 const variantClasses: Record<BadgeVariant, string> = {
-  default: 'bg-primary/10 text-primary border-primary/20',
+  default: 'bg-selected/10 text-selected border-selected/25',
   secondary: 'bg-secondary text-secondary-foreground border-border',
-  success: 'bg-green-500/10 text-green-400 border-green-500/20',
-  danger: 'bg-danger/10 text-danger border-danger/20',
-  warning: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20',
+  success: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 border-emerald-500/25',
+  danger: 'bg-danger/12 text-danger border-danger/25',
+  warning: 'bg-amber-500/12 text-amber-700 dark:text-amber-400 border-amber-500/25',
 };
 
 export function Badge({ children, variant = 'default', className = '' }: BadgeProps): ReactNode {

@@ -1,14 +1,21 @@
-import { useState, useRef, type ReactNode } from 'react';
+import { useState, useRef, type ReactNode, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 
 interface PopoverTooltipProps {
   children: ReactNode;
-  content?: string | null;
+  content?: ReactNode;
+  title?: string;
   className?: string;
-  style?: React.CSSProperties;
+  style?: CSSProperties;
 }
 
-export function PopoverTooltip({ children, content, className = "inline-flex", style }: PopoverTooltipProps): ReactNode {
+export function PopoverTooltip({
+  children,
+  content,
+  title = 'Column Note',
+  className = 'inline-flex',
+  style,
+}: PopoverTooltipProps): ReactNode {
   const [show, setShow] = useState(false);
   const [coords, setCoords] = useState({ x: 0, y: 0 });
   const triggerRef = useRef<HTMLDivElement>(null);
@@ -43,12 +50,16 @@ export function PopoverTooltip({ children, content, className = "inline-flex", s
       {show && content &&
         createPortal(
           <div
-            className="fixed z-[9999] px-3 py-2 text-xs text-zinc-100 bg-zinc-800 border border-zinc-700 rounded-md shadow-xl pointer-events-none transform -translate-x-1/2 -translate-y-full max-w-[300px] whitespace-pre-wrap break-words"
+            className="fixed z-[9999] px-3 py-2 text-xs text-popover-foreground bg-popover border border-border rounded-md shadow-xl pointer-events-none transform -translate-x-1/2 -translate-y-full max-w-[340px] whitespace-pre-wrap break-words"
             style={{ left: coords.x, top: coords.y }}
           >
-            <div className="font-semibold text-zinc-300 mb-1 border-b border-zinc-700/50 pb-1">Column Note</div>
+            {title && (
+              <div className="font-semibold text-muted-foreground mb-1 border-b border-border pb-1">
+                {title}
+              </div>
+            )}
             {content}
-            <div className="absolute left-1/2 bottom-0 transform -translate-x-1/2 translate-y-1/2 w-2 h-2 bg-zinc-800 border-r border-b border-zinc-700 rotate-45" />
+            <div className="absolute left-1/2 bottom-0 transform -translate-x-1/2 translate-y-1/2 w-2 h-2 bg-popover border-r border-b border-border rotate-45" />
           </div>,
           document.body
         )}
