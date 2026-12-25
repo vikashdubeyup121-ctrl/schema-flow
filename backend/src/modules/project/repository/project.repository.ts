@@ -22,23 +22,44 @@ export class ProjectRepository {
   async findById(id: string): Promise<any> {
     return this.prisma.project.findFirst({
       where: { id, deletedAt: null },
-      include: { members: true },
+      include: {
+        members: true,
+        domainAccess: true,
+        owner: { select: { id: true, name: true, email: true } },
+      },
     });
   }
 
-  async findByOwner(userId: string, skip: number, take: number): Promise<any[]> {
+  private buildAccessibleWhere(userId: string, userDomain?: string | null, query?: string) {
+    const orConditions: any[] = [
+      { ownerId: userId },
+      { members: { some: { userId } } },
+    ];
+    if (userDomain) {
+      orConditions.push({ domainAccess: { some: { domain: userDomain } } });
+    }
+
+    const where: any = {
+      deletedAt: null,
+      OR: orConditions,
+    };
+
+    if (query) {
+      where.name = { contains: query, mode: 'insensitive' };
+    }
+
+    return where;
+  }
+
+  async findByOwner(userId: string, skip: number, take: number, userDomain?: string | null): Promise<any[]> {
     return this.prisma.project.findMany({
-      where: {
-        deletedAt: null,
-        OR: [
-          { ownerId: userId },
-          { members: { some: { userId } } }
-        ]
-      },
+      where: this.buildAccessibleWhere(userId, userDomain),
       orderBy: { updatedAt: 'desc' },
       skip,
       take,
       include: {
+        members: { where: { userId }, select: { role: true } },
+        ...(userDomain ? { domainAccess: { where: { domain: userDomain }, select: { role: true } } } : {}),
         _count: {
           select: { diagrams: { where: { deletedAt: null } } },
         },
@@ -46,20 +67,15 @@ export class ProjectRepository {
     });
   }
 
-  async searchByOwner(userId: string, query: string, skip: number, take: number): Promise<any[]> {
+  async searchByOwner(userId: string, query: string, skip: number, take: number, userDomain?: string | null): Promise<any[]> {
     return this.prisma.project.findMany({
-      where: {
-        deletedAt: null,
-        name: { contains: query, mode: 'insensitive' },
-        OR: [
-          { ownerId: userId },
-          { members: { some: { userId } } }
-        ]
-      },
+      where: this.buildAccessibleWhere(userId, userDomain, query),
       orderBy: { updatedAt: 'desc' },
       skip,
       take,
       include: {
+        members: { where: { userId }, select: { role: true } },
+        ...(userDomain ? { domainAccess: { where: { domain: userDomain }, select: { role: true } } } : {}),
         _count: {
           select: { diagrams: { where: { deletedAt: null } } },
         },
@@ -76,7 +92,6 @@ export class ProjectRepository {
 
   async softDelete(id: string): Promise<Project> {
     return this.prisma.$transaction(async (tx) => {
-      // Future: cascade soft delete to diagrams, versions, drafts
       return tx.project.update({
         where: { id },
         data: { deletedAt: new Date() },
@@ -84,22 +99,18 @@ export class ProjectRepository {
     });
   }
 
-  async countByOwner(userId: string): Promise<number> {
+  async countByOwner(userId: string, userDomain?: string | null): Promise<number> {
     return this.prisma.project.count({
-      where: {
-        deletedAt: null,
-        OR: [
-          { ownerId: userId },
-          { members: { some: { userId } } }
-        ]
-      },
+      where: this.buildAccessibleWhere(userId, userDomain),
     });
   }
+
+  // ── Members ──────────────────────────────────────────────────────────────────
 
   async addMember(projectId: string, userId: string, role: 'EDITOR' | 'VIEWER') {
     return this.prisma.projectMember.create({
       data: { projectId, userId, role },
-      include: { user: true },
+      include: { user: { select: { id: true, name: true, email: true, pictureUrl: true } } },
     });
   }
 
@@ -124,7 +135,86 @@ export class ProjectRepository {
     });
   }
 
+  // ── Pending email invites ────────────────────────────────────────────────────
+
+  async createInvite(projectId: string, email: string, role: 'EDITOR' | 'VIEWER', invitedBy: string) {
+    return this.prisma.projectInvite.create({
+      data: { projectId, email, role, invitedBy },
+    });
+  }
+
+  async getInvites(projectId: string) {
+    return this.prisma.projectInvite.findMany({
+      where: { projectId },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async findInviteById(projectId: string, inviteId: string) {
+    return this.prisma.projectInvite.findFirst({
+      where: { id: inviteId, projectId },
+    });
+  }
+
+  async updateInviteRole(inviteId: string, role: 'EDITOR' | 'VIEWER') {
+    return this.prisma.projectInvite.update({
+      where: { id: inviteId },
+      data: { role },
+    });
+  }
+
+  async removeInvite(inviteId: string) {
+    return this.prisma.projectInvite.delete({
+      where: { id: inviteId },
+    });
+  }
+
+  // ── Domain-based sharing ─────────────────────────────────────────────────────
+
+  async createDomainAccess(projectId: string, domain: string, role: 'EDITOR' | 'VIEWER') {
+    return this.prisma.projectDomainAccess.create({
+      data: { projectId, domain, role },
+    });
+  }
+
+  async getDomainAccess(projectId: string) {
+    return this.prisma.projectDomainAccess.findMany({
+      where: { projectId },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async findDomainAccessById(projectId: string, domainId: string) {
+    return this.prisma.projectDomainAccess.findFirst({
+      where: { id: domainId, projectId },
+    });
+  }
+
+  async updateDomainAccessRole(domainId: string, role: 'EDITOR' | 'VIEWER') {
+    return this.prisma.projectDomainAccess.update({
+      where: { id: domainId },
+      data: { role },
+    });
+  }
+
+  async removeDomainAccess(domainId: string) {
+    return this.prisma.projectDomainAccess.delete({
+      where: { id: domainId },
+    });
+  }
+
+  // ── Users ────────────────────────────────────────────────────────────────────
+
   async findUserByEmail(email: string) {
-    return this.prisma.user.findUnique({ where: { email } });
+    return this.prisma.user.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
+    });
+  }
+
+  async findUserById(id: string) {
+    return this.prisma.user.findUnique({
+      where: { id },
+      select: { id: true, email: true, name: true },
+    });
   }
 }

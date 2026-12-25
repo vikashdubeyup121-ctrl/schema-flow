@@ -6,6 +6,7 @@ export function mapProjectResponseToProject(dto: ProjectResponse): Project {
     id: dto.id,
     name: dto.name,
     ownerId: dto.ownerId,
+    ...(dto.myRole ? { myRole: dto.myRole } : {}),
     diagramCount: dto.diagramCount,
     createdAt: dto.createdAt,
     updatedAt: dto.updatedAt,

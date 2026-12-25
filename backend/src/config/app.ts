@@ -21,5 +21,10 @@ export const config = {
     global: parseInt(process.env.RATE_LIMIT_GLOBAL || '100', 10),
     uploadSignature: parseInt(process.env.RATE_LIMIT_UPLOAD_SIGNATURE || '5', 10),
     serveImage: parseInt(process.env.RATE_LIMIT_SERVE_IMAGE || '60', 10),
-  }
+  },
+  frontendUrl: (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, ''),
+  email: {
+    resendApiKey: process.env.RESEND_API_KEY,
+    from: process.env.EMAIL_FROM || 'SchemaFlow <onboarding@resend.dev>',
+  },
 };

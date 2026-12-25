@@ -46,6 +46,39 @@ model ProjectMember {
   @@map("project_members")
 }
 
+model ProjectInvite {
+  id        String      @id @default(uuid())
+  projectId String      @map("project_id")
+  email     String
+  role      ProjectRole
+  invitedBy String      @map("invited_by")
+  createdAt DateTime    @default(now()) @map("created_at")
+  updatedAt DateTime    @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, email])
+  @@index([projectId])
+  @@index([email])
+  @@map("project_invites")
+}
+
+model ProjectDomainAccess {
+  id        String      @id @default(uuid())
+  projectId String      @map("project_id")
+  domain    String
+  role      ProjectRole
+  createdAt DateTime    @default(now()) @map("created_at")
+  updatedAt DateTime    @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, domain])
+  @@index([projectId])
+  @@index([domain])
+  @@map("project_domain_access")
+}
+
 model Project {
   id          String    @id @default(uuid())
   ownerId     String    @map("owner_id")
@@ -55,9 +88,11 @@ model Project {
   updatedAt   DateTime  @updatedAt @map("updated_at")
   deletedAt   DateTime? @map("deleted_at")
 
-  owner    User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  diagrams Diagram[]
-  members  ProjectMember[]
+  owner        User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  diagrams     Diagram[]
+  members      ProjectMember[]
+  invites      ProjectInvite[]
+  domainAccess ProjectDomainAccess[]
 
   @@index([ownerId])
   @@index([createdAt])
@@ -188,6 +223,8 @@ model SchemaRelationship {
   targetTableId    String      @map("target_table_id")
   targetColumnId   String      @map("target_column_id")
   relationshipType String      @map("relationship_type")
+  leftOptional     Boolean     @default(false) @map("left_optional")
+  rightOptional    Boolean     @default(false) @map("right_optional")
   reviewState      ReviewState @default(CREATED) @map("review_state")
   createdAt        DateTime    @default(now()) @map("created_at")
   updatedAt        DateTime    @updatedAt @map("updated_at")

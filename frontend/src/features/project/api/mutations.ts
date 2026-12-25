@@ -4,7 +4,7 @@ import { Features } from '@/config/features';
 import { mapProjectResponseToProject } from './mapper';
 import { projectKeys } from './keys';
 import type { ProjectResponse, CreateProjectRequest, UpdateProjectRequest, AddMemberRequest, UpdateMemberRoleRequest, ProjectMemberResponse } from '../types/ProjectDTO';
-import type { Project, ProjectMember } from '../types/Project';
+import type { Project, ProjectMember, ProjectInvite, ProjectDomainAccess } from '../types/Project';
 
 export async function createProject(name: string): Promise<Project> {
   if (Features.mockData) {
@@ -57,7 +57,10 @@ export async function addMember(projectId: string, email: string, role: 'EDITOR'
   }
   const body: AddMemberRequest = { email, role };
   const response = await apiClient.post<ProjectMemberResponse>(`/projects/${projectId}/members`, body);
-  await queryClient.invalidateQueries({ queryKey: projectKeys.members(projectId) });
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: projectKeys.members(projectId) }),
+    queryClient.invalidateQueries({ queryKey: projectKeys.invites(projectId) }),
+  ]);
   return response.data as unknown as ProjectMember;
 }
 
@@ -77,4 +80,32 @@ export async function removeMember(projectId: string, userId: string): Promise<v
   }
   await apiClient.delete(`/projects/${projectId}/members/${userId}`);
   await queryClient.invalidateQueries({ queryKey: projectKeys.members(projectId) });
+}
+
+export async function updateInviteRole(projectId: string, inviteId: string, role: 'EDITOR' | 'VIEWER'): Promise<ProjectInvite> {
+  const response = await apiClient.put<ProjectInvite>(`/projects/${projectId}/invites/${inviteId}`, { role });
+  await queryClient.invalidateQueries({ queryKey: projectKeys.invites(projectId) });
+  return response.data;
+}
+
+export async function removeInvite(projectId: string, inviteId: string): Promise<void> {
+  await apiClient.delete(`/projects/${projectId}/invites/${inviteId}`);
+  await queryClient.invalidateQueries({ queryKey: projectKeys.invites(projectId) });
+}
+
+export async function addDomainAccess(projectId: string, domain: string, role: 'EDITOR' | 'VIEWER'): Promise<ProjectDomainAccess> {
+  const response = await apiClient.post<ProjectDomainAccess>(`/projects/${projectId}/domains`, { domain, role });
+  await queryClient.invalidateQueries({ queryKey: projectKeys.domains(projectId) });
+  return response.data;
+}
+
+export async function updateDomainAccessRole(projectId: string, domainId: string, role: 'EDITOR' | 'VIEWER'): Promise<ProjectDomainAccess> {
+  const response = await apiClient.put<ProjectDomainAccess>(`/projects/${projectId}/domains/${domainId}`, { role });
+  await queryClient.invalidateQueries({ queryKey: projectKeys.domains(projectId) });
+  return response.data;
+}
+
+export async function removeDomainAccess(projectId: string, domainId: string): Promise<void> {
+  await apiClient.delete(`/projects/${projectId}/domains/${domainId}`);
+  await queryClient.invalidateQueries({ queryKey: projectKeys.domains(projectId) });
 }

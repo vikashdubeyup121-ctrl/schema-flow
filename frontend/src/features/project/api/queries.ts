@@ -5,7 +5,7 @@ import { MOCK_PROJECTS } from '../mock/mockProjects';
 import { mapProjectResponseToProject } from './mapper';
 import { projectKeys } from './keys';
 import type { ProjectResponse } from '../types/ProjectDTO';
-import type { Project } from '../types/Project';
+import type { Project, ProjectInvite, ProjectDomainAccess } from '../types/Project';
 
 async function fetchProjects(): Promise<Project[]> {
   if (Features.mockData) {
@@ -47,5 +47,33 @@ async function fetchProjectMembers(projectId: string): Promise<any[]> {
 export const projectMembersQueryOptions = (projectId: string) => queryOptions({
   queryKey: projectKeys.members(projectId),
   queryFn: () => fetchProjectMembers(projectId),
+  staleTime: 5 * 60 * 1000,
+});
+
+async function fetchProjectInvites(projectId: string): Promise<ProjectInvite[]> {
+  if (Features.mockData) {
+    return Promise.resolve([]);
+  }
+  const response = await apiClient.get<ProjectInvite[]>(`/projects/${projectId}/invites`);
+  return response.data;
+}
+
+export const projectInvitesQueryOptions = (projectId: string) => queryOptions({
+  queryKey: projectKeys.invites(projectId),
+  queryFn: () => fetchProjectInvites(projectId),
+  staleTime: 5 * 60 * 1000,
+});
+
+async function fetchProjectDomains(projectId: string): Promise<ProjectDomainAccess[]> {
+  if (Features.mockData) {
+    return Promise.resolve([]);
+  }
+  const response = await apiClient.get<ProjectDomainAccess[]>(`/projects/${projectId}/domains`);
+  return response.data;
+}
+
+export const projectDomainsQueryOptions = (projectId: string) => queryOptions({
+  queryKey: projectKeys.domains(projectId),
+  queryFn: () => fetchProjectDomains(projectId),
   staleTime: 5 * 60 * 1000,
 });
