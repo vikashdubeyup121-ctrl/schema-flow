@@ -46,6 +46,9 @@ export class GoogleService {
     }
 
     const data = await response.json();
+    if (data.verified_email === false) {
+      throw new Error('EMAIL_NOT_VERIFIED');
+    }
     return {
       email: data.email,
       name: data.name,
