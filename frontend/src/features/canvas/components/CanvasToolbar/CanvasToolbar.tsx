@@ -130,7 +130,8 @@ export function CanvasToolbar({
 
   return (
     <div
-      className="flex items-center h-10 gap-0.5 bg-card border border-border rounded-lg px-2 shadow-lg pointer-events-auto"
+      data-tour="canvas-toolbar"
+      className="flex items-center h-10 gap-0.5 bg-card/95 backdrop-blur border border-border rounded-lg px-2 shadow-sm pointer-events-auto"
     >
       {/* Sidebar toggle */}
       <ToolButton

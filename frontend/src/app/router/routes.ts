@@ -1,5 +1,6 @@
 export const ROUTE_PATHS = {
   ROOT: '/',
+  DEMO: '/demo',
   LOGIN: '/login',
   DASHBOARD: '/dashboard',
   WORKSPACE: '/workspace/:diagramId',

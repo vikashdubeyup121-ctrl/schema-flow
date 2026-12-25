@@ -1,9 +1,10 @@
-import { memo, useCallback, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react';
+import { memo, useCallback, useEffect, useRef, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react';
 import {
   ReactFlow,
   Background,
   MiniMap,
   BackgroundVariant,
+  useReactFlow,
   type OnConnect,
   type OnNodesChange,
   type OnEdgesChange,
@@ -11,8 +12,10 @@ import {
   type Edge,
   type OnSelectionChangeParams,
 } from '@/lib/reactflow';
+import { computeZoomAroundPoint } from '../../services/viewport.service';
 import { TableNode } from '../TableNode';
 import { NoteNode } from '../NoteNode';
+import { EnumNode } from '../EnumNode';
 import { RelationshipEdge } from '../RelationshipEdge';
 import { useCanvasHover } from '../../hooks/useCanvasHover';
 import { useCanvasContextMenu } from '../../hooks/useCanvasContextMenu';
@@ -26,6 +29,7 @@ import type { TableNodeData, NoteNodeData, RelationshipEdgeData } from '../../ty
 const nodeTypes = {
   table: TableNode,
   note: NoteNode,
+  enum: EnumNode,
 } as const;
 
 const edgeTypes = {
@@ -66,6 +70,50 @@ export const CanvasCore = memo(function CanvasCore({
   const activeTool = useCanvasInteractionStore((s) => s.activeTool);
   const { onTableHover, onTableLeave } = useCanvasHover(edges);
   const { openMenu } = useCanvasContextMenu();
+  const { getViewport, setViewport: setFlowViewport } = useReactFlow();
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // Smooth zoom for both mouse scroll wheels (Ctrl/Cmd + Wheel) and trackpad pinch,
+  // avoiding xyflow's macOS factor=10 multiplier that jumps mouse wheels straight to min/max zoom.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const handleWheel = (event: WheelEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('.nowheel')) return;
+
+      event.preventDefault();
+      event.stopImmediatePropagation();
+
+      const normalizedDelta =
+        event.deltaMode === 1
+          ? event.deltaY * 16
+          : event.deltaMode === 2
+            ? event.deltaY * 100
+            : event.deltaY;
+
+      if (!normalizedDelta) return;
+
+      const isPinch = event.ctrlKey && !event.metaKey && Math.abs(normalizedDelta) < 15 && event.deltaX === 0;
+      const clampedDelta = Math.max(-120, Math.min(120, normalizedDelta));
+      const scaleMultiplier = isPinch
+        ? Math.pow(2, -clampedDelta * 0.01)
+        : Math.exp(-clampedDelta * 0.0014);
+
+      const current = getViewport();
+      const rect = el.getBoundingClientRect();
+      const pivot = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      const nextViewport = computeZoomAroundPoint(current, current.zoom * scaleMultiplier, pivot);
+
+      void setFlowViewport(nextViewport, { duration: 0 });
+      setViewport(nextViewport);
+    };
+
+    el.addEventListener('wheel', handleWheel, { capture: true, passive: false });
+    return () => el.removeEventListener('wheel', handleWheel, { capture: true });
+  }, [getViewport, setFlowViewport, setViewport]);
 
   const handlePaneClick = useCallback(() => {
     deselectAll();
@@ -165,11 +213,15 @@ export const CanvasCore = memo(function CanvasCore({
       const data = node.data as unknown as TableNodeData;
       return data.color;
     }
+    if (node.type === 'enum') {
+      return '#6d28d9';
+    }
     return 'hsl(var(--muted))';
   }, []);
 
   return (
-    <ReactFlow
+    <div ref={containerRef} className="w-full h-full">
+      <ReactFlow
       nodes={nodes}
       edges={edges}
       nodeTypes={nodeTypes}
@@ -219,5 +271,6 @@ export const CanvasCore = memo(function CanvasCore({
         zoomable
       />
     </ReactFlow>
+    </div>
   );
 });

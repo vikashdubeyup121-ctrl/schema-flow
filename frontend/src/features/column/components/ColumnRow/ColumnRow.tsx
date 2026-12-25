@@ -12,14 +12,14 @@ interface ColumnRowProps {
 function KeyBadge({ isPrimary, isForeign }: { isPrimary: boolean; isForeign: boolean }): ReactNode {
   if (isPrimary) {
     return (
-      <span className="text-[10px] font-bold text-yellow-400 uppercase leading-none" title="Primary Key">
+      <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase leading-none" title="Primary Key">
         PK
       </span>
     );
   }
   if (isForeign) {
     return (
-      <span className="text-[10px] font-bold text-blue-400 uppercase leading-none" title="Foreign Key">
+      <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase leading-none" title="Foreign Key">
         FK
       </span>
     );
@@ -35,13 +35,44 @@ export const ColumnRow = memo(function ColumnRow({ columnId }: ColumnRowProps): 
   const isDeleted = column.reviewState === 'deleted';
   const reviewColor = REVIEW_STATE_COLORS[column.reviewState];
   const showReviewBar = column.reviewState !== 'published' && column.reviewState !== 'unchanged';
+  const hasEnum = (column.enumValues?.length ?? 0) > 0;
+
+  const tooltipTitle =
+    hasEnum && column.note
+      ? `${column.name} (${column.enumName ?? column.dataType.toLowerCase()})`
+      : hasEnum
+        ? `Enum: ${column.enumName ?? column.dataType.toLowerCase()}`
+        : 'Column Note';
+
+  const tooltipContent =
+    hasEnum || column.note ? (
+      <div className="space-y-2 min-w-[140px]">
+        {column.note && <div className="text-foreground">{column.note}</div>}
+        {hasEnum && (
+          <div className="space-y-1">
+            {column.note && (
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground pt-1 border-t border-border">
+                Enum Values
+              </div>
+            )}
+            {column.enumValues?.map((v) => (
+              <div key={v.name} className="flex items-center justify-between gap-3 font-mono text-[11px]">
+                <span className="text-foreground">{v.name}</span>
+                {v.note && <span className="text-muted-foreground font-sans">{v.note}</span>}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    ) : null;
 
   return (
     <PopoverTooltip
-      content={column.note}
+      title={tooltipTitle}
+      content={tooltipContent}
       className={`relative flex items-center gap-2 px-3 group/col border-b border-border/40 last:border-b-0 ${
         isDeleted ? 'opacity-50' : ''
-      }`}
+      } ${hasEnum ? 'cursor-help' : ''}`}
       style={{ height: 32, backgroundColor: showReviewBar ? `${reviewColor}12` : undefined }}
     >
       {/* Review state left bar */}
@@ -82,10 +113,17 @@ export const ColumnRow = memo(function ColumnRow({ columnId }: ColumnRowProps): 
       </div>
 
       {/* Data type */}
-      <span className="text-[11px] text-muted-foreground shrink-0 ml-2">
-        {column.dataType}
-        {column.nullable ? '' : '!'}
-      </span>
+      {hasEnum ? (
+        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-violet-500/12 text-violet-700 dark:text-violet-300 border border-violet-500/25 shrink-0 ml-2">
+          {column.dataType}
+          {column.nullable ? '' : '!'}
+        </span>
+      ) : (
+        <span className="text-[11px] text-muted-foreground shrink-0 ml-2">
+          {column.dataType}
+          {column.nullable ? '' : '!'}
+        </span>
+      )}
 
       {/* Connection handle — source (right) */}
       <Handle

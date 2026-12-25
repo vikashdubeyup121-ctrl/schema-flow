@@ -7,6 +7,8 @@ import {
   type ReactNode,
 } from 'react';
 import { ChevronDownIcon, ChevronRightIcon, SettingsIcon } from '@/shared/icons';
+import { Table2, FileText } from 'lucide-react';
+import { PopoverTooltip } from '@/shared/components/Tooltip/PopoverTooltip';
 import { useTableStore } from '../../stores/table.store';
 import { useCanvasSelectionStore } from '@/features/canvas/stores/canvasSelection.store';
 import { useCanvasHoverStore } from '@/features/canvas/stores/canvasHover.store';
@@ -29,6 +31,7 @@ export const Table = memo(function Table({ tableId }: TableProps): ReactNode {
   const isConnected = useCanvasHoverStore((s) => s.highlightedTableIds.has(tableId));
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isRecordsExpanded, setIsRecordsExpanded] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
   useClickOutside(settingsRef, () => setIsSettingsOpen(false));
 
@@ -76,19 +79,52 @@ export const Table = memo(function Table({ tableId }: TableProps): ReactNode {
   const estimatedHeight =
     TABLE.HEADER_HEIGHT + (table.collapsed ? 0 : table.columnIds.length) * TABLE.ROW_HEIGHT;
 
+  const totalRecordRows = (table.records ?? []).reduce((acc, r) => acc + r.rows.length, 0);
+
+  const recordsTooltipContent = totalRecordRows > 0 ? (
+    <div className="space-y-2 max-w-[320px] overflow-x-auto">
+      {(table.records ?? []).map((block, idx) => (
+        <table key={idx} className="w-full text-[11px] border-collapse">
+          {block.columns.length > 0 && (
+            <thead>
+              <tr className="border-b border-border text-left text-muted-foreground">
+                {block.columns.map((col) => (
+                  <th key={col} className="pr-2.5 pb-1 font-medium font-mono">
+                    {col}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+          )}
+          <tbody>
+            {block.rows.slice(0, 6).map((row, rIdx) => (
+              <tr key={rIdx} className="border-b border-border/40 last:border-b-0">
+                {row.map((cell, cIdx) => (
+                  <td key={cIdx} className="pr-2.5 py-0.5 text-foreground font-mono truncate max-w-[110px]">
+                    {cell}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ))}
+    </div>
+  ) : null;
+
   return (
     <div
       className="rounded-lg overflow-hidden"
       style={{
-        backgroundColor: table.color ? `color-mix(in srgb, ${table.color} 10%, hsl(var(--card)))` : 'hsl(var(--card))',
+        backgroundColor: table.color ? `color-mix(in srgb, ${table.color} 6%, hsl(var(--card)))` : 'hsl(var(--card))',
         border: borderStyle,
         minWidth: TABLE.MIN_WIDTH,
         minHeight: estimatedHeight,
         opacity: isDeleted ? 0.6 : shouldDim ? 0.35 : 1,
         transition: 'opacity 0.15s ease, border-color 0.15s ease',
         boxShadow: isSelected
-          ? '0 0 0 1px hsl(var(--selected) / 0.3)'
-          : '0 2px 8px hsl(var(--background) / 0.5)',
+          ? '0 0 0 2px hsl(var(--selected) / 0.25), 0 8px 20px -6px rgba(0, 0, 0, 0.18)'
+          : '0 2px 8px -2px rgba(15, 23, 42, 0.12)',
       }}
     >
       {/* Table Header */}
@@ -104,6 +140,12 @@ export const Table = memo(function Table({ tableId }: TableProps): ReactNode {
         >
           {table.name}
         </span>
+
+        {table.note && (
+          <PopoverTooltip title="Table Note" content={table.note} className="inline-flex shrink-0 nodrag">
+            <FileText size={13} className="text-white/80 hover:text-white transition-colors" />
+          </PopoverTooltip>
+        )}
 
         {/* Review badge */}
         <ReviewIndicator reviewState={table.reviewState} className="shrink-0 text-white" />
@@ -185,6 +227,63 @@ export const Table = memo(function Table({ tableId }: TableProps): ReactNode {
             </div>
           ) : (
             <ColumnList tableId={tableId} />
+          )}
+        </div>
+      )}
+
+      {/* Sample Records Footer (Hover preview + Click to expand) */}
+      {!table.collapsed && totalRecordRows > 0 && (
+        <div className="border-t border-border/70 bg-surface/80">
+          <PopoverTooltip
+            title={`Sample Records (${totalRecordRows})`}
+            content={recordsTooltipContent}
+            className="w-full block"
+          >
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsRecordsExpanded((prev) => !prev);
+              }}
+              className="w-full px-3 py-1.5 flex items-center justify-between text-[11px] font-medium text-muted-foreground hover:text-foreground hover:bg-surface-hover transition-colors nodrag"
+            >
+              <span className="flex items-center gap-1.5">
+                <Table2 size={12} className="text-selected" />
+                Records ({totalRecordRows})
+              </span>
+              <span>{isRecordsExpanded ? 'Hide' : 'View'}</span>
+            </button>
+          </PopoverTooltip>
+
+          {isRecordsExpanded && (
+            <div className="px-2.5 pb-2 pt-1 overflow-x-auto border-t border-border/50 bg-card/90 nodrag">
+              {(table.records ?? []).map((block, idx) => (
+                <table key={idx} className="w-full text-[10px] border-collapse">
+                  {block.columns.length > 0 && (
+                    <thead>
+                      <tr className="border-b border-border text-left text-muted-foreground">
+                        {block.columns.map((col) => (
+                          <th key={col} className="pr-2 pb-1 font-medium font-mono">
+                            {col}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                  )}
+                  <tbody>
+                    {block.rows.map((row, rIdx) => (
+                      <tr key={rIdx} className="border-b border-border/40 last:border-b-0">
+                        {row.map((cell, cIdx) => (
+                          <td key={cIdx} className="pr-2 py-0.5 text-foreground font-mono whitespace-nowrap">
+                            {cell}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ))}
+            </div>
           )}
         </div>
       )}

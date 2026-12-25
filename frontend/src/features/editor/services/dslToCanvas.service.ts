@@ -1,7 +1,16 @@
 import type { Node, Edge } from '@/lib/reactflow';
-import type { TableNodeData, CanvasColumn, RelationshipEdgeData, ColumnDataType } from '@/features/canvas/types/CanvasNode';
+import type { ReviewState } from '@/features/canvas/types/Canvas';
+import type {
+  TableNodeData,
+  CanvasColumn,
+  RelationshipEdgeData,
+  ColumnDataType,
+  EnumNodeData,
+  NoteNodeData,
+  TableRecordPreview,
+} from '@/features/canvas/types/CanvasNode';
 import { TABLE_COLORS } from '@/features/canvas/constants/canvas.constants';
-import type { DslAst, DslTable } from '../types/DslAst';
+import type { DslAst, DslTable, DslEnum } from '../types/DslAst';
 import { useNoteStore } from '@/features/note/stores/note.store';
 
 const COLUMN_LAYOUT_STEP_X = 320;
@@ -12,20 +21,19 @@ const COLUMN_HEIGHT = 28;
 const FOOTER_HEIGHT = 16;
 
 function toColumnDataType(raw: string): ColumnDataType {
-  const upper = raw.toUpperCase();
-  const valid: ColumnDataType[] = [
-    'INT', 'BIGINT', 'SMALLINT', 'DECIMAL', 'FLOAT', 'DOUBLE',
-    'VARCHAR', 'TEXT', 'CHAR', 'BOOLEAN', 'DATE', 'TIMESTAMP',
-    'TIMESTAMPTZ', 'UUID', 'JSON', 'JSONB', 'BYTEA', 'SERIAL', 'BIGSERIAL',
-  ];
-  return valid.includes(upper as ColumnDataType) ? (upper as ColumnDataType) : 'VARCHAR';
+  const trimmed = raw.trim().toUpperCase();
+  if (!trimmed) return 'VARCHAR';
+  return trimmed;
 }
 
 function buildTableNode(
   dslTable: DslTable,
   existingNode: Node | undefined,
   computedPosition: { x: number; y: number },
-  publishedAst?: DslAst
+  publishedAst?: DslAst,
+  fkColumns?: Set<string>,
+  enumsByName?: Map<string, DslEnum>,
+  recordsByTable?: Map<string, TableRecordPreview[]>
 ): Node {
   const id = existingNode?.id ?? `table-${dslTable.name}`;
   const position = existingNode?.position ?? computedPosition;
@@ -35,12 +43,14 @@ function buildTableNode(
 
   const columns: CanvasColumn[] = dslTable.columns.map((col, colIndex) => {
     const existingCol = existingData?.columns.find((c) => c.name === col.name);
-    let reviewState: any = 'created';
+    let reviewState: ReviewState = 'created';
     if (publishedAst) {
       reviewState = publishedTable?.columns?.find(c => c.name === col.name) ? 'unchanged' : 'created';
     } else if (existingCol?.reviewState) {
       reviewState = existingCol.reviewState;
     }
+
+    const matchedEnum = enumsByName?.get(col.dataType.trim().toLowerCase());
 
     return {
       id: existingCol?.id ?? `col-${id}-${col.name}`,
@@ -48,10 +58,11 @@ function buildTableNode(
       dataType: toColumnDataType(col.dataType),
       nullable: !col.primaryKey && !col.notNull,
       primaryKey: col.primaryKey,
-      foreignKey: col.refTarget !== null,
+      foreignKey: col.refTarget !== null || (fkColumns?.has(`${dslTable.name}.${col.name}`) ?? false),
       unique: col.unique,
       defaultValue: col.defaultValue,
       note: col.note ?? null,
+      ...(matchedEnum ? { enumName: matchedEnum.name, enumValues: matchedEnum.values } : {}),
       reviewState,
       position: colIndex,
     };
@@ -59,12 +70,14 @@ function buildTableNode(
 
   const colorIndex = Math.abs(dslTable.name.charCodeAt(0)) % TABLE_COLORS.length;
   
-  let tableReviewState: any = 'created';
+  let tableReviewState: ReviewState = 'created';
   if (publishedAst) {
     tableReviewState = publishedTable ? 'unchanged' : 'created';
   } else if (existingData?.reviewState) {
     tableReviewState = existingData.reviewState;
   }
+
+  const tableRecords = recordsByTable?.get(dslTable.name);
 
   const data: TableNodeData = {
     tableId: id,
@@ -73,6 +86,8 @@ function buildTableNode(
     collapsed: existingData?.collapsed ?? false,
     reviewState: tableReviewState,
     columns,
+    ...(tableRecords?.length ? { records: tableRecords } : {}),
+    ...(dslTable.note ? { note: dslTable.note } : {}),
   };
 
   return { id, type: 'table', position, data, style: { width: 240 } };
@@ -83,7 +98,7 @@ export function dslAstToCanvasNodes(
   existingNodes: Node[],
   existingEdges: Edge[],
   publishedAst?: DslAst,
-  nodesData?: any
+  nodesData?: Record<string, { x: number; y: number }>
 ): { nodes: Node[]; edges: Edge[] } {
   const tablesWithRels = ast.tables.filter(t => ast.refs.some(r => r.fromTable === t.name || r.toTable === t.name));
   const tablesWithoutRels = ast.tables.filter(t => !ast.refs.some(r => r.fromTable === t.name || r.toTable === t.name));
@@ -120,6 +135,28 @@ export function dslAstToCanvasNodes(
     ? rowY[lastConnectedRowIndex] + rowMaxHeights[lastConnectedRowIndex] + (ROW_SPACING * 2) 
     : 80;
 
+  const fkColumns = new Set<string>();
+  for (const r of ast.refs) {
+    if (r.type === '>' || r.type === '-') fkColumns.add(`${r.fromTable}.${r.fromColumn}`);
+    if (r.type === '<') fkColumns.add(`${r.toTable}.${r.toColumn}`);
+  }
+
+  const enumsByName = new Map<string, DslEnum>();
+  for (const e of ast.enums ?? []) {
+    enumsByName.set(e.name.toLowerCase(), e);
+  }
+
+  const recordsByTable = new Map<string, TableRecordPreview[]>();
+  for (const rec of ast.records ?? []) {
+    const list = recordsByTable.get(rec.table) ?? [];
+    list.push({
+      columns: rec.columns,
+      rows: rec.rows,
+      ...(rec.isExample ? { isExample: true } : {}),
+    });
+    recordsByTable.set(rec.table, list);
+  }
+
   const connectedNodes: Node[] = tablesWithRels.map((table, index) => {
     const existing = existingNodes.find(
       (n) => n.type === 'table' && (n.data as unknown as TableNodeData).name === table.name,
@@ -131,11 +168,12 @@ export function dslAstToCanvasNodes(
       x: colIndex * COLUMN_LAYOUT_STEP_X + 80,
       y: rowY[rowIndex],
     };
-    if (nodesData?.[table.name]) {
-      computedPosition = { x: nodesData[table.name].x, y: nodesData[table.name].y };
+    const savedPos = nodesData?.[table.name];
+    if (savedPos) {
+      computedPosition = { x: savedPos.x, y: savedPos.y };
     }
 
-    return buildTableNode(table, existing, computedPosition, publishedAst);
+    return buildTableNode(table, existing, computedPosition, publishedAst, fkColumns, enumsByName, recordsByTable);
   });
 
   const isolatedNodes: Node[] = tablesWithoutRels.map((table, index) => {
@@ -146,11 +184,12 @@ export function dslAstToCanvasNodes(
       x: index * COLUMN_LAYOUT_STEP_X + 80,
       y: isolatedRowY,
     };
-    if (nodesData?.[table.name]) {
-      computedPosition = { x: nodesData[table.name].x, y: nodesData[table.name].y };
+    const savedPos = nodesData?.[table.name];
+    if (savedPos) {
+      computedPosition = { x: savedPos.x, y: savedPos.y };
     }
     
-    return buildTableNode(table, existing, computedPosition, publishedAst);
+    return buildTableNode(table, existing, computedPosition, publishedAst, fkColumns, enumsByName, recordsByTable);
   });
 
   const nodes = [...connectedNodes, ...isolatedNodes];
@@ -158,7 +197,7 @@ export function dslAstToCanvasNodes(
   // Preserve non-table nodes (notes)
   const noteNodes: Node[] = ast.notes?.map((noteDsl, index) => {
     const existing = existingNodes.find(
-      (n) => n.type === 'note' && (n.data as unknown as any).title === noteDsl.title
+      (n) => n.type === 'note' && (n.data as unknown as NoteNodeData).title === noteDsl.title
     );
     const id = existing?.id ?? `note-${noteDsl.title}`;
     
@@ -183,7 +222,7 @@ export function dslAstToCanvasNodes(
         height: 200,
       });
     } else {
-      const updates: any = {};
+      const updates: { content?: string; color?: string | undefined } = {};
       if (existingStoreNote.content !== noteDsl.content) updates.content = noteDsl.content;
       if (existingStoreNote.color !== noteDsl.color) updates.color = noteDsl.color;
       
@@ -208,7 +247,30 @@ export function dslAstToCanvasNodes(
     };
   }) || [];
 
-  const allNodes = [...nodes, ...noteNodes];
+  const enumNodes: Node[] = (ast.enums ?? []).map((enumDsl, index) => {
+    const id = `enum-${enumDsl.name}`;
+    const existing = existingNodes.find(
+      (n) => n.type === 'enum' && (n.data as unknown as EnumNodeData).name === enumDsl.name,
+    );
+    let computedPosition = { x: index * 260 + 80, y: -240 };
+    if (nodesData?.[id]) {
+      computedPosition = { x: nodesData[id].x, y: nodesData[id].y };
+    }
+    const data: EnumNodeData = {
+      enumId: id,
+      name: enumDsl.name,
+      values: enumDsl.values,
+    };
+    return {
+      id,
+      type: 'enum',
+      position: existing?.position ?? computedPosition,
+      data,
+      style: { width: 210 },
+    };
+  });
+
+  const allNodes = [...nodes, ...noteNodes, ...enumNodes];
 
   const edges: Edge[] = [];
   for (const ref of ast.refs) {
@@ -225,12 +287,13 @@ export function dslAstToCanvasNodes(
 
     const relType =
       ref.type === '>' ? 'MANY_TO_ONE' :
-      ref.type === '<' ? 'ONE_TO_MANY' : 'ONE_TO_ONE';
+      ref.type === '<' ? 'ONE_TO_MANY' :
+      ref.type === '<>' ? 'MANY_TO_MANY' : 'ONE_TO_ONE';
 
     const edgeId = `rel-${sourceNode.id}-${targetNode.id}-${sourceCol.id}-${targetCol.id}`;
     const existingEdge = existingEdges.find((e) => e.id === edgeId);
 
-    let reviewState: typeof existingEdge extends undefined ? undefined : any = 'created';
+    let reviewState: ReviewState = 'created';
     if (publishedAst) {
       reviewState = publishedAst.refs?.find(r => r.fromTable === ref.fromTable && r.fromColumn === ref.fromColumn && r.toTable === ref.toTable && r.toColumn === ref.toColumn) ? 'unchanged' : 'created';
     } else if (existingEdge?.data) {
@@ -242,6 +305,10 @@ export function dslAstToCanvasNodes(
       relationshipType: relType,
       sourceColumnId: sourceCol.id,
       targetColumnId: targetCol.id,
+      leftOptional: ref.leftOptional ?? false,
+      rightOptional: ref.rightOptional ?? false,
+      ...(ref.onDelete ? { onDelete: ref.onDelete } : {}),
+      ...(ref.onUpdate ? { onUpdate: ref.onUpdate } : {}),
       reviewState,
     };
 

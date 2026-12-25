@@ -2,7 +2,8 @@ import { useEffect, type ReactNode } from 'react';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Avatar } from '@/shared/components/Avatar';
 import { Button } from '@/shared/components/Button';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 
 export function ProfilePage(): ReactNode {
   useEffect(() => {
@@ -11,13 +12,31 @@ export function ProfilePage(): ReactNode {
 
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const from = (location.state as { from?: string } | null)?.from;
+
+  const handleBack = () => {
+    if (from) {
+      navigate(from);
+    } else if (window.history.length > 1) {
+      navigate(-1);
+    } else {
+      navigate('/dashboard');
+    }
+  };
+
+  const backLabel = from?.startsWith('/workspace/')
+    ? 'Back to Editor'
+    : from === '/dashboard'
+      ? 'Back to Dashboard'
+      : 'Back';
 
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b border-border bg-card px-6 py-4 flex items-center justify-between">
         <h1 className="text-xl font-semibold text-foreground">User Profile</h1>
-        <Button variant="secondary" onClick={() => navigate('/dashboard')}>
-          Back to Dashboard
+        <Button variant="secondary" leftIcon={<ArrowLeft size={14} />} onClick={handleBack}>
+          {backLabel}
         </Button>
       </header>
       

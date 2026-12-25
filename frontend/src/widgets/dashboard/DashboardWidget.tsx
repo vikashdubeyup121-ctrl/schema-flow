@@ -1,4 +1,4 @@
-import { useState, useCallback, type ReactNode } from 'react';
+import { useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Button } from '@/shared/components/Button';
@@ -7,6 +7,11 @@ import { EmptyState } from '@/shared/components/EmptyState';
 import { ErrorState } from '@/shared/components/ErrorState';
 import { ConfirmDialog } from '@/shared/components/ConfirmDialog';
 import { useProjectStore } from '@/features/project/stores/project.store';
+import { STORAGE_KEYS } from '@/shared/constants/Storage';
+import { createProject } from '@/features/project/api/mutations';
+import { createDiagram, updateDiagram } from '@/features/diagram/api/mutations';
+import { Toast } from '@/shared/stores/toast.store';
+import { Sparkles } from 'lucide-react';
 import {
   AddIcon,
   ProjectIcon,
@@ -150,6 +155,50 @@ export function DashboardWidget(): ReactNode {
   const [projectToDelete, setProjectToDelete] = useState<string | null>(null);
   const [diagramToDelete, setDiagramToDelete] = useState<{ id: string; projectId: string } | null>(null);
   const [shareProject, setShareProject] = useState<{ id: string; name: string; ownerId: string } | null>(null);
+  const [pendingDemoDsl, setPendingDemoDsl] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.PENDING_DEMO_DSL);
+    } catch {
+      return null;
+    }
+  });
+  const [isSavingDemo, setIsSavingDemo] = useState(false);
+  const hasAutoSavedDemoRef = useRef(false);
+
+  const handleSaveDemoToWorkspace = useCallback(async (dslOverride?: string) => {
+    const dslToSave = dslOverride ?? pendingDemoDsl;
+    if (!dslToSave || isSavingDemo) return;
+    setIsSavingDemo(true);
+    try {
+      localStorage.removeItem(STORAGE_KEYS.PENDING_DEMO_DSL);
+      const project = await createProject('Zomato Food Delivery');
+      const diagram = await createDiagram('Food Delivery Schema', project.id);
+      await updateDiagram(diagram.id, undefined, project.id, dslToSave);
+      setPendingDemoDsl(null);
+      Toast.success('Saved demo schema to your new project!');
+      navigate(`/workspace/${diagram.id}`);
+    } catch {
+      localStorage.setItem(STORAGE_KEYS.PENDING_DEMO_DSL, dslToSave);
+      Toast.error('Could not save demo schema automatically. Please try again.');
+    } finally {
+      setIsSavingDemo(false);
+    }
+  }, [pendingDemoDsl, isSavingDemo, navigate]);
+
+  useEffect(() => {
+    if (!user || !pendingDemoDsl || hasAutoSavedDemoRef.current) return;
+    hasAutoSavedDemoRef.current = true;
+    void handleSaveDemoToWorkspace(pendingDemoDsl);
+  }, [user, pendingDemoDsl, handleSaveDemoToWorkspace]);
+
+  const handleDismissPendingDemo = () => {
+    try {
+      localStorage.removeItem(STORAGE_KEYS.PENDING_DEMO_DSL);
+    } catch {
+      // Ignore
+    }
+    setPendingDemoDsl(null);
+  };
 
   // Pre-fetch diagram counts — diagrams are loaded lazily per project
   // diagramCount is shown on each project card from the query cache if available
@@ -187,11 +236,35 @@ export function DashboardWidget(): ReactNode {
 
       {/* Main content */}
       <main className="mx-auto max-w-7xl px-6 py-8">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold text-foreground">Projects</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            {user?.name ? `Welcome back, ${user.name.split(' ')[0]}.` : 'Your database schemas.'}
-          </p>
+        {pendingDemoDsl && (
+          <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-selected/30 bg-selected/8 px-4 py-3">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg bg-selected/15 text-selected flex items-center justify-center shrink-0">
+                <Sparkles size={16} />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-foreground">Your Zomato demo schema is ready to save</p>
+                <p className="text-xs text-muted-foreground">Create a project with your edited DBML and open it in the workspace.</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button variant="ghost" size="sm" onClick={handleDismissPendingDemo}>
+                Dismiss
+              </Button>
+              <Button size="sm" isLoading={isSavingDemo} onClick={() => { void handleSaveDemoToWorkspace(); }}>
+                Save to New Project
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold text-foreground">Projects</h1>
+            <p className="text-sm text-muted-foreground mt-1">
+              {user?.name ? `Welcome back, ${user.name.split(' ')[0]}.` : 'Your database schemas.'}
+            </p>
+          </div>
         </div>
 
         {/* Error state */}

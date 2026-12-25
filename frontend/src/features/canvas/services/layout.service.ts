@@ -11,10 +11,15 @@ const HEADER_HEIGHT = 50;
 
 function estimateNodeHeight(node: Node): number {
   if (node.type === 'note') return 150;
-  
+  if (node.type === 'enum') {
+    const vals = (node.data as any)?.values?.length || 0;
+    return 40 + vals * 28 + 12;
+  }
+
   // Table node
   const cols = (node.data as any)?.columns?.length || 0;
-  return HEADER_HEIGHT + cols * ROW_HEIGHT + 20; // + padding
+  const hasRecords = ((node.data as any)?.records?.length || 0) > 0 ? 32 : 0;
+  return HEADER_HEIGHT + cols * ROW_HEIGHT + hasRecords + 20; // + padding
 }
 
 export const getLayoutedElements = async (

@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { diagramQueryOptions } from '@/features/diagram/api/queries';
@@ -29,6 +29,8 @@ import {
 import { useAuth } from '@/app/providers/AuthProvider';
 import { useProjectMembers, ManageMembersModal } from '@/features/project';
 import { projectQueryOptions } from '@/features/project/api/queries';
+import { projectKeys } from '@/features/project/api/keys';
+import { apiClient } from '@/shared/api/apiClient';
 import { Toast } from '@/shared/stores/toast.store';
 import { useCanvasContextMenuStore } from '@/features/canvas/stores/canvasContextMenu.store';
 import { useCanvasSelectionStore } from '@/features/canvas/stores/canvasSelection.store';
@@ -45,8 +47,10 @@ import { useNoteStore } from '@/features/note/stores/note.store';
 import { useRelationshipStore } from '@/features/relationship/stores/relationship.store';
 import { ImportSchemaModal } from '@/features/editor/components/ImportSchemaModal';
 import { ExportSchemaModal } from '@/features/export';
-import { Save, Upload, Share2, Download, Image as ImageIcon } from 'lucide-react';
+import { Save, Upload, Share2, Download, Image as ImageIcon, Sparkles, Compass } from 'lucide-react';
 import { downloadImage } from '@/features/canvas/services/exportImage.service';
+import { FeaturesModal } from '@/features/onboarding/FeaturesModal';
+import { useProductTour } from '@/features/onboarding/useProductTour';
 // import { PropertiesPanel } from '@/widgets/workspace/PropertiesPanel';
 
 // ─── Inner component (uses useReactFlow — must be inside ReactFlowProvider) ───
@@ -66,14 +70,76 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
   const setDslText = useEditorStore((s) => s.setDslText);
 
   // Fetch diagram data
-  const { data: diagram, isLoading: isDiagramLoading } = useQuery(diagramQueryOptions(diagramId));
-  const { data: project, isLoading: isProjectLoading } = useQuery(projectQueryOptions(diagram?.projectId || ''));
+  const navigate = useNavigate();
+  const hasRedirectedForAccessRef = useRef(false);
+  const { data: diagram, isLoading: isDiagramLoading, error: diagramError } = useQuery(diagramQueryOptions(diagramId));
+  const { data: project, isLoading: isProjectLoading, error: projectError } = useQuery(projectQueryOptions(diagram?.projectId || ''));
   const { user } = useAuth();
-  const { members, isLoading: isMembersLoading } = useProjectMembers(diagram?.projectId || '');
+  const { members, isLoading: isMembersLoading, error: membersError } = useProjectMembers(diagram?.projectId || '');
+
+  const isAccessOrNotFoundError = (err: unknown): boolean => {
+    const status = (err as { status?: number } | null)?.status;
+    return status === 403 || status === 404;
+  };
+
+  const redirectToDashboardOnNoAccess = useCallback(
+    (message = 'You no longer have access to this project.') => {
+      if (hasRedirectedForAccessRef.current) return;
+      hasRedirectedForAccessRef.current = true;
+      setIsDirty(false);
+      Toast.error(message);
+      void queryClient.invalidateQueries({ queryKey: projectKeys.lists() });
+      queryClient.removeQueries({ queryKey: diagramKeys.detail(diagramId) });
+      navigate('/dashboard', { replace: true });
+    },
+    [diagramId, navigate],
+  );
+
+  const handleServerMutationError = useCallback(
+    async (err: unknown, fallbackMessage: string) => {
+      if (!isAccessOrNotFoundError(err)) {
+        Toast.error(fallbackMessage);
+        return;
+      }
+      try {
+        const res = await apiClient.get(`/diagrams/${diagramId}`);
+        if (res?.data) {
+          Toast.warning('Your edit permissions were removed. Switched to view-only.');
+          setIsDirty(false);
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: diagramKeys.detail(diagramId) }),
+            queryClient.invalidateQueries({ queryKey: projectKeys.lists() }),
+            ...(diagram?.projectId
+              ? [
+                  queryClient.invalidateQueries({ queryKey: projectKeys.detail(diagram.projectId) }),
+                  queryClient.invalidateQueries({ queryKey: projectKeys.members(diagram.projectId) }),
+                ]
+              : []),
+          ]);
+          return;
+        }
+      } catch (checkErr) {
+        if (isAccessOrNotFoundError(checkErr)) {
+          redirectToDashboardOnNoAccess();
+          return;
+        }
+      }
+      redirectToDashboardOnNoAccess();
+    },
+    [diagramId, diagram?.projectId, redirectToDashboardOnNoAccess],
+  );
+
+  useEffect(() => {
+    const loadError = diagramError || projectError || membersError;
+    if (!loadError) return;
+    if (isAccessOrNotFoundError(loadError)) {
+      redirectToDashboardOnNoAccess();
+    }
+  }, [diagramError, projectError, membersError, redirectToDashboardOnNoAccess]);
   
-  const myMember = members?.find((m: any) => m.user.id === user?.id);
+  const myMember = members?.find((m: any) => m.user?.id === user?.id);
   const isOwner = project?.ownerId === user?.id;
-  const userRole = isOwner ? 'OWNER' : myMember?.role || 'VIEWER';
+  const userRole = isOwner ? 'OWNER' : myMember?.role || project?.myRole || 'VIEWER';
   
   
   useEffect(() => {
@@ -92,6 +158,7 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
+  const [isFeaturesOpen, setIsFeaturesOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -115,6 +182,17 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
   const [edges, setEdges] = useState<Edge[]>([]);
   const [isDirty, setIsDirty] = useState(false);
   const [hasInitialized, setHasInitialized] = useState(false);
+
+  const { startTour } = useProductTour({
+    autoStart: true,
+    ready: !isDataLoading && hasInitialized,
+  });
+
+  useEffect(() => {
+    const handleStartTour = () => startTour();
+    window.addEventListener('workspace:start-tour', handleStartTour);
+    return () => window.removeEventListener('workspace:start-tour', handleStartTour);
+  }, [startTour]);
   const [showOnlyChanges, setShowOnlyChanges] = useState(false);
   const [isDownloadingImage, setIsDownloadingImage] = useState(false);
   const [previewVersion, setPreviewVersion] = useState<any>(null);
@@ -214,9 +292,9 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
       }, 50);
     } catch (e) {
       setIsVersionLoading(false);
-      import('@/shared/stores/toast.store').then(m => m.Toast.error('Failed to load version details'));
+      await handleServerMutationError(e, 'Failed to load version details');
     }
-  }, [diagramId, dslText, onDslChange, previewVersion, queryClient]);
+  }, [diagramId, dslText, onDslChange, previewVersion, queryClient, handleServerMutationError]);
 
   const handleExitPreview = useCallback(() => {
     setIsVersionLoading(true);
@@ -235,19 +313,22 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
   const handleRestoreVersion = useCallback(async () => {
     if (!previewVersion || !diagram) return;
     try {
+      const restoredDsl = previewVersion.dslText || '';
       await updateDiagram(
         diagramId,
         undefined,
         diagram.projectId,
-        previewVersion.dslText || ''
+        restoredDsl
       );
+      setDslText(restoredDsl);
       setDraftBackup(null);
       setPreviewVersion(null);
+      setIsDirty(false);
       Toast.success(`Restored to v${previewVersion.versionNumber}.0`);
     } catch (e) {
-      Toast.error('Failed to restore version');
+      await handleServerMutationError(e, 'Failed to restore version');
     }
-  }, [diagramId, diagram, previewVersion]);
+  }, [diagramId, diagram, previewVersion, setDslText, handleServerMutationError]);
 
   const handleNodesChange = useCallback(
     (changes: NodeChange[]) => {
@@ -296,15 +377,20 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
       if (diagram && !isReadOnly && !previewVersion) {
         const nodesData: Record<string, {x: number, y: number}> = {};
         nodes.forEach((n) => {
-          if (n.type === 'table' || n.type === 'note') {
+          if (n.type === 'table' || n.type === 'note' || n.type === 'enum') {
             const data = n.data as any;
-            const key = n.type === 'table' ? data.name : data.noteId;
+            const key = n.type === 'table' ? data.name : n.type === 'note' ? data.noteId : data.enumId;
             if (key) {
               nodesData[key] = { x: Math.round(n.position.x), y: Math.round(n.position.y) };
             }
           }
         });
-        await updateDiagram(diagramId, undefined, diagram.projectId, dslText, nodesData);
+        try {
+          await updateDiagram(diagramId, undefined, diagram.projectId, dslText, nodesData);
+        } catch (err) {
+          await handleServerMutationError(err, 'Failed to save diagram changes');
+          throw err;
+        }
       }
       setIsDirty(false);
     },
@@ -635,6 +721,20 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
 
   const _tableCount = nodes.filter((n) => n.type === 'table').length;
 
+  if (diagramError || projectError) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 w-full h-full text-muted-foreground">
+        <p className="text-sm">Unable to load this diagram.</p>
+        <button
+          onClick={() => navigate('/dashboard', { replace: true })}
+          className="px-4 py-2 text-xs font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+        >
+          Back to Dashboard
+        </button>
+      </div>
+    );
+  }
+
   if (isDataLoading || !hasInitialized) {
     return <div className="flex items-center justify-center w-full h-full text-muted-foreground">Loading diagram...</div>;
   }
@@ -658,7 +758,7 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
       )}
 
       {/* Center: Canvas */}
-      <div className="relative flex-1 overflow-hidden">
+      <div data-tour="canvas-area" className="relative flex-1 overflow-hidden">
         {isVersionLoading && (
           <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/50 backdrop-blur-sm">
             <div className="flex flex-col items-center gap-3">
@@ -742,7 +842,7 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
                     queryClient.invalidateQueries({ queryKey: diagramKeys.byProject(diagram!.projectId) });
                     queryClient.invalidateQueries({ queryKey: diagramKeys.detail(diagramId) });
                   } catch (error: any) {
-                    Toast.error('Failed to publish diagram');
+                    await handleServerMutationError(error, 'Failed to publish diagram');
                   }
                 },
                 onAutoLayout: handleAutoLayout,
@@ -783,17 +883,17 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
             )}
 
             {/* Action Menu Dropdown */}
-            <div className="relative shrink-0" ref={menuRef}>
+            <div className="relative shrink-0" ref={menuRef} data-tour="workspace-menu">
                 <button 
                   onClick={() => setIsMenuOpen(!isMenuOpen)}
-                  className="flex items-center justify-center gap-1.5 px-3 h-10 bg-card/80 backdrop-blur border border-border rounded-lg shadow-sm hover:bg-surface-hover text-foreground text-xs font-semibold"
+                  className="flex items-center justify-center gap-1.5 px-3 h-10 bg-card/95 backdrop-blur border border-border rounded-lg shadow-sm hover:bg-surface-hover text-foreground text-xs font-semibold"
                 >
                   Menu
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
                 </button>
                 
                 {isMenuOpen && (
-                  <div className="absolute right-0 top-full mt-1 w-44 bg-card border border-border rounded-lg shadow-lg py-1 text-xs text-foreground z-50">
+                  <div className="absolute right-0 top-full mt-1 w-48 bg-card border border-border rounded-lg shadow-xl py-1 text-xs text-foreground z-50">
                     {!isCanvasReadOnly && (
                       <button onClick={() => { flush(); setIsMenuOpen(false); }} className="flex items-center gap-2 w-full text-left px-3 py-2 hover:bg-surface-hover font-medium">
                         <Save size={14} className="text-muted-foreground" />
@@ -829,6 +929,15 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
                         Share Project
                       </button>
                     )}
+                    <div className="my-1 border-t border-border" />
+                    <button onClick={() => { setIsFeaturesOpen(true); setIsMenuOpen(false); }} className="flex items-center gap-2 w-full text-left px-3 py-2 hover:bg-surface-hover font-medium">
+                      <Sparkles size={14} className="text-selected" />
+                      All Features
+                    </button>
+                    <button onClick={() => { setIsMenuOpen(false); startTour(); }} className="flex items-center gap-2 w-full text-left px-3 py-2 hover:bg-surface-hover font-medium">
+                      <Compass size={14} className="text-selected" />
+                      Guided Tour
+                    </button>
                   </div>
                 )}
               </div>
@@ -861,6 +970,7 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
           isOpen={isImportOpen}
           onClose={() => setIsImportOpen(false)}
           diagramId={diagramId}
+          onAccessError={(err) => handleServerMutationError(err, 'Import failed.')}
           onSuccess={(res) => {
             queryClient.invalidateQueries({ queryKey: diagramKeys.detail(diagramId) });
             const dsl = res?.data?.dslText;
@@ -879,6 +989,12 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
           diagramName={diagram?.name || 'diagram'}
         />
       )}
+
+      <FeaturesModal
+        open={isFeaturesOpen}
+        onClose={() => setIsFeaturesOpen(false)}
+        onStartTour={startTour}
+      />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, type ReactNode, type KeyboardEvent } from 'react';
 import { useClickOutside } from '@/shared/hooks';
 import { ProjectIcon, MoreHorizontalIcon, EditIcon, DeleteIcon, ShareIcon } from '@/shared/icons';
+import { Badge } from '@/shared/components/Badge';
 import type { Project } from '../../types/Project';
 
 interface ProjectCardProps {
@@ -28,6 +29,7 @@ export function ProjectCard({
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState(project.name);
   const menuRef = useRef<HTMLDivElement>(null);
+  const canEdit = isOwner || project.myRole === 'EDITOR';
 
   useClickOutside(menuRef, () => setMenuOpen(false));
 
@@ -74,8 +76,16 @@ export function ProjectCard({
           <ProjectIcon size={20} />
         </div>
 
-        {/* Context menu trigger */}
-        <div ref={menuRef} className="relative">
+        <div className="flex items-center gap-1.5">
+          {!isOwner && (
+            <Badge variant="default" className="gap-1 text-[11px] py-0.5 px-2">
+              <ShareIcon size={11} />
+              Shared
+            </Badge>
+          )}
+
+          {/* Context menu trigger */}
+          <div ref={menuRef} className="relative">
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -91,6 +101,7 @@ export function ProjectCard({
             <div className="absolute right-0 top-8 w-36 bg-card border border-border rounded-lg shadow-xl py-1 z-10">
               <button
                 type="button"
+                disabled={!canEdit}
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
@@ -98,7 +109,10 @@ export function ProjectCard({
                   setRenameValue(project.name);
                   setIsRenaming(true);
                 }}
-                className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-sm text-foreground hover:bg-surface-hover transition-colors"
+                className={`w-full text-left flex items-center gap-2 px-3 py-1.5 text-sm transition-colors ${
+                  canEdit ? 'text-foreground hover:bg-surface-hover' : 'text-muted-foreground opacity-50 cursor-not-allowed'
+                }`}
+                title={!canEdit ? 'Viewers cannot rename this project' : undefined}
               >
                 <EditIcon size={14} />
                 Rename
@@ -135,6 +149,7 @@ export function ProjectCard({
               </button>
             </div>
           )}
+          </div>
         </div>
       </div>
 

@@ -31,6 +31,8 @@ export function syncNodesToFeatureStores(
         width: node.measured?.width ?? 240,
         reviewState: data.reviewState,
         columnIds: data.columns.map((c) => c.id),
+        ...(data.records ? { records: data.records } : {}),
+        ...(data.note !== undefined ? { note: data.note } : {}),
       };
 
       const existingTable = tableStore.tables[data.tableId];
@@ -56,6 +58,8 @@ export function syncNodesToFeatureStores(
             width: tableData.width,
             reviewState: tableData.reviewState,
             columnIds: tableData.columnIds,
+            records: tableData.records ?? [],
+            note: tableData.note ?? null,
           };
           const hasChanges =
             existingTable.name !== update.name ||
@@ -65,6 +69,8 @@ export function syncNodesToFeatureStores(
             existingTable.position?.y !== update.position?.y ||
             existingTable.width !== update.width ||
             existingTable.reviewState !== update.reviewState ||
+            existingTable.note !== update.note ||
+            JSON.stringify(existingTable.records ?? []) !== JSON.stringify(update.records ?? []) ||
             existingTable.columnIds.length !== update.columnIds.length ||
             existingTable.columnIds.some((id, i) => id !== update.columnIds[i]);
             
@@ -88,6 +94,8 @@ export function syncNodesToFeatureStores(
           unique: col.unique,
           defaultValue: col.defaultValue,
           note: col.note,
+          ...(col.enumName !== undefined ? { enumName: col.enumName } : {}),
+          ...(col.enumValues !== undefined ? { enumValues: col.enumValues } : {}),
           reviewState: col.reviewState,
           position: col.position,
         };
@@ -104,6 +112,8 @@ export function syncNodesToFeatureStores(
               existingCol.unique !== colData.unique ||
               existingCol.defaultValue !== colData.defaultValue ||
               existingCol.note !== colData.note ||
+              existingCol.enumName !== colData.enumName ||
+              JSON.stringify(existingCol.enumValues ?? []) !== JSON.stringify(colData.enumValues ?? []) ||
               existingCol.reviewState !== colData.reviewState ||
               existingCol.position !== colData.position;
 
@@ -118,6 +128,8 @@ export function syncNodesToFeatureStores(
                 unique: colData.unique,
                 defaultValue: colData.defaultValue,
                 note: colData.note,
+                enumName: colData.enumName ?? null,
+                enumValues: colData.enumValues ?? [],
                 reviewState: colData.reviewState,
                 position: colData.position,
               });

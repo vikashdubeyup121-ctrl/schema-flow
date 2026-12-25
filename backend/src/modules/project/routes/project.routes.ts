@@ -23,4 +23,15 @@ export const projectRoutes: FastifyPluginAsync = async (app) => {
   app.post('/:id/members', controller.addMember);
   app.put('/:id/members/:userId', controller.updateMemberRole);
   app.delete('/:id/members/:userId', controller.removeMember);
+
+  // Pending email invite routes
+  app.get('/:id/invites', controller.getInvites);
+  app.put('/:id/invites/:inviteId', controller.updateInviteRole);
+  app.delete('/:id/invites/:inviteId', controller.removeInvite);
+
+  // Domain-based sharing routes
+  app.get('/:id/domains', controller.getDomainAccess);
+  app.post('/:id/domains', controller.addDomainAccess);
+  app.put('/:id/domains/:domainId', controller.updateDomainAccessRole);
+  app.delete('/:id/domains/:domainId', controller.removeDomainAccess);
 };

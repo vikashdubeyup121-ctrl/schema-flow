@@ -16,12 +16,11 @@ export async function loginWithGoogle(request: LoginWithGoogleRequest): Promise<
 
 export async function logout(): Promise<void> {
   try {
-    const hasToken = !!localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
-    if (hasToken) {
-      await apiClient.post('/auth/logout').catch(() => {});
-    }
+    await apiClient.post('/auth/logout', {}, { withCredentials: true }).catch(() => {});
   } finally {
     localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
+    localStorage.removeItem(STORAGE_KEYS.LAST_DIAGRAM);
+    queryClient.setQueryData(authKeys.currentUser(), null);
     queryClient.clear();
     if (window.location.pathname !== '/login') {
       window.location.href = '/login';

@@ -16,7 +16,10 @@ export function WorkspacePage(): ReactNode {
 
   return (
     <div className="w-screen h-screen flex flex-col overflow-hidden">
-      <AppHeader />
+      <AppHeader
+        diagramId={diagramId}
+        onStartTour={() => window.dispatchEvent(new CustomEvent('workspace:start-tour'))}
+      />
       <WorkspaceCanvas diagramId={diagramId} />
     </div>
   );

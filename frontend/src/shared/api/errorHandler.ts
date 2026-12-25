@@ -5,14 +5,21 @@ import { Logger } from '@/shared/services/logger.service';
 interface BackendErrorBody {
   message?: string;
   code?: string;
+  error?: {
+    code?: string;
+    message?: string;
+  } | string;
 }
 
 export function parseApiError(error: AxiosError): ApiClientError {
   const status = error.response?.status ?? 0;
   const body = error.response?.data as BackendErrorBody | undefined;
 
-  const message = body?.message ?? error.message ?? 'An unexpected error occurred';
-  const code = body?.code ?? `HTTP_${status}`;
+  const nestedMessage = typeof body?.error === 'string' ? body.error : body?.error?.message;
+  const nestedCode = typeof body?.error === 'object' ? body.error?.code : undefined;
+
+  const message = nestedMessage ?? body?.message ?? error.message ?? 'An unexpected error occurred';
+  const code = nestedCode ?? body?.code ?? `HTTP_${status}`;
 
   Logger.error(`API Error [${status}]: ${message}`, 'ApiClient', { code, status });
 
