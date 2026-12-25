@@ -2,9 +2,13 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { ROUTE_PATHS } from './routes';
 import { ProtectedRoute } from './ProtectedRoute';
+import { useAuth } from '@/app/providers/AuthProvider';
 
 const LoginPage = lazy(() =>
   import('@/pages/login/LoginPage').then((m) => ({ default: m.LoginPage })),
+);
+const DemoWorkspacePage = lazy(() =>
+  import('@/pages/demo/DemoWorkspacePage').then((m) => ({ default: m.DemoWorkspacePage })),
 );
 const DashboardPage = lazy(() =>
   import('@/pages/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })),
@@ -33,7 +37,33 @@ function PageLoader(): ReactNode {
   );
 }
 
+function RootEntry(): ReactNode {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return <PageLoader />;
+  }
+
+  if (isAuthenticated) {
+    return <Navigate to={ROUTE_PATHS.DASHBOARD} replace />;
+  }
+
+  return (
+    <Suspense fallback={<PageLoader />}>
+      <DemoWorkspacePage />
+    </Suspense>
+  );
+}
+
 export const router = createBrowserRouter([
+  {
+    path: ROUTE_PATHS.ROOT,
+    element: <RootEntry />,
+  },
+  {
+    path: ROUTE_PATHS.DEMO,
+    element: <RootEntry />,
+  },
   {
     path: ROUTE_PATHS.LOGIN,
     element: (
@@ -43,13 +73,8 @@ export const router = createBrowserRouter([
     ),
   },
   {
-    path: '/',
     element: <ProtectedRoute />,
     children: [
-      {
-        index: true,
-        element: <Navigate to={ROUTE_PATHS.DASHBOARD} replace />,
-      },
       {
         path: ROUTE_PATHS.DASHBOARD,
         element: (
@@ -86,6 +111,6 @@ export const router = createBrowserRouter([
   },
   {
     path: '*',
-    element: <Navigate to={ROUTE_PATHS.LOGIN} replace />,
+    element: <Navigate to={ROUTE_PATHS.ROOT} replace />,
   },
 ]);
