@@ -13,11 +13,11 @@ export const TableNode = memo(function TableNode({ data, selected }: TableNodePr
         isVisible={selected}
         lineStyle={{ border: 'none' }}
         handleStyle={{
-          width: 8,
-          height: 8,
+          width: 9,
+          height: 9,
           backgroundColor: 'hsl(var(--selected))',
           borderRadius: 2,
-          border: 'none',
+          border: '1.5px solid hsl(var(--card))',
         }}
       />
       <Table tableId={data.tableId} />

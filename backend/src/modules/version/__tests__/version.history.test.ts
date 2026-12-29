@@ -34,6 +34,7 @@ function createMockPrisma() {
       deleteMany: vi.fn(),
     },
     diagram: {
+      create: vi.fn(),
       update: vi.fn(),
       findUniqueOrThrow: vi.fn(),
     },
@@ -523,6 +524,91 @@ describe('History & Versioning Backend Suite', () => {
           createdBy: 'user-1',
         }),
       });
+    });
+
+    it('DiagramRepository.create creates only v1 DRAFT without an empty published v1', async () => {
+      prisma.__tx.diagram.create.mockResolvedValue({ id: 'diag-new', projectId: 'proj-1', name: 'Core' });
+      prisma.__tx.diagramVersion.create.mockResolvedValue({ id: 'draft-v1', versionNumber: 1, status: 'DRAFT' });
+      prisma.__tx.diagram.update.mockResolvedValue({
+        id: 'diag-new',
+        latestPublishedVersionId: null,
+        activeDraftVersionId: 'draft-v1',
+        versions: [{ id: 'draft-v1', versionNumber: 1, status: 'DRAFT' }],
+      });
+
+      const repo = new DiagramRepository(prisma);
+      const created = await repo.create('proj-1', 'Core', undefined, 'user-1');
+
+      expect(prisma.__tx.diagramVersion.create).toHaveBeenCalledTimes(1);
+      expect(prisma.__tx.diagramVersion.create).toHaveBeenCalledWith({
+        data: {
+          diagramId: 'diag-new',
+          versionNumber: 1,
+          status: 'DRAFT',
+          basedOnVersionId: null,
+          createdBy: 'user-1',
+        },
+      });
+      expect(prisma.__tx.diagram.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'diag-new' },
+          data: { latestPublishedVersionId: null, activeDraftVersionId: 'draft-v1' },
+        }),
+      );
+      expect(created.latestPublishedVersionId).toBeNull();
+    });
+
+    it('DiagramRepository.publish stores optional versionNote on first publish (v1)', async () => {
+      prisma.__tx.diagram.findUniqueOrThrow.mockResolvedValue({
+        id: 'diag-1',
+        activeDraftVersionId: 'draft-v1',
+        dslText: 'Table users { id int [pk] }',
+        publishedDslText: null,
+        versions: [{ id: 'draft-v1', versionNumber: 1, status: 'DRAFT' }],
+      });
+      prisma.__tx.diagramVersion.update.mockResolvedValue({ id: 'draft-v1', versionNumber: 1, status: 'PUBLISHED' });
+      prisma.__tx.diagramVersion.create.mockResolvedValue({ id: 'draft-v2', versionNumber: 2, status: 'DRAFT' });
+      prisma.__tx.diagram.update.mockResolvedValue({
+        id: 'diag-1',
+        latestPublishedVersionId: 'draft-v1',
+        activeDraftVersionId: 'draft-v2',
+      });
+
+      const repo = new DiagramRepository(prisma);
+      await repo.publish('diag-1', 'user-1', '  Initial user schema  ');
+
+      expect(prisma.__tx.diagramVersion.update).toHaveBeenCalledWith({
+        where: { id: 'draft-v1' },
+        data: expect.objectContaining({
+          status: 'PUBLISHED',
+          versionNote: 'Initial user schema',
+          dslText: 'Table users { id int [pk] }',
+        }),
+      });
+      expect(prisma.__tx.diagramVersion.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          versionNumber: 2,
+          status: 'DRAFT',
+          basedOnVersionId: 'draft-v1',
+        }),
+      });
+    });
+
+    it('DiagramRepository.publish skips initial publish when dslText is empty', async () => {
+      const existing = {
+        id: 'diag-1',
+        activeDraftVersionId: 'draft-v1',
+        dslText: '   ',
+        publishedDslText: null,
+        versions: [{ id: 'draft-v1', versionNumber: 1, status: 'DRAFT' }],
+      };
+      prisma.__tx.diagram.findUniqueOrThrow.mockResolvedValue(existing);
+
+      const repo = new DiagramRepository(prisma);
+      const res = await repo.publish('diag-1', 'user-1', 'empty');
+
+      expect(res).toEqual(existing);
+      expect(prisma.__tx.diagramVersion.update).not.toHaveBeenCalled();
     });
   });
 });

@@ -1,3 +1,19 @@
+export interface DiagramVersionDTO {
+  id: string;
+  diagramId?: string;
+  versionNumber: number;
+  status: string;
+  basedOnVersionId?: string | null;
+  createdBy?: string | null;
+  publishedBy?: string | null;
+  versionNote?: string | null;
+  dslText?: string | null;
+  revisionNumber?: number;
+  createdAt?: string;
+  publishedAt?: string | null;
+  publishedByUser?: { name?: string | null; email?: string | null } | null;
+}
+
 export interface DiagramResponse {
   id: string;
   projectId: string;
@@ -18,7 +34,7 @@ export interface DiagramResponse {
   updatedAt: string;
   updatedBy: string | null;
   updatedByName?: string;
-  versions?: any[];
+  versions?: DiagramVersionDTO[];
 }
 
 export interface CreateDiagramRequest {

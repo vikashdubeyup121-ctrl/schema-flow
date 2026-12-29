@@ -36,10 +36,10 @@ export class VersionController {
     }
   };
 
-  publishDraft = async (req: FastifyRequest<{ Params: { id: string }, Body: { revisionNumber: number } }>, reply: FastifyReply) => {
+  publishDraft = async (req: FastifyRequest<{ Params: { id: string }, Body: { revisionNumber: number; versionNote?: string } }>, reply: FastifyReply) => {
     const user = (req as any).user;
     try {
-      const published = await this.versionService.publishDraft(user.userId, req.params.id, req.body.revisionNumber);
+      const published = await this.versionService.publishDraft(user.userId, req.params.id, req.body.revisionNumber, req.body.versionNote);
       reply.send({ success: true, data: published });
     } catch (err: any) {
       const status = err.message === 'OPTIMISTIC_CONCURRENCY_CONFLICT' ? 409 : 500;

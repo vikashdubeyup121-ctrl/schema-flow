@@ -9,6 +9,11 @@ interface SelectionState {
   selectRelationship: (id: string, multi?: boolean) => void;
   selectNote: (id: string, multi?: boolean) => void;
   selectMultipleTables: (ids: string[]) => void;
+  setSelection: (selection: {
+    tableIds: string[];
+    noteIds?: string[];
+    relationshipIds?: string[];
+  }) => void;
   deselectAll: () => void;
 
   isTableSelected: (id: string) => boolean;
@@ -84,6 +89,13 @@ export const useCanvasSelectionStore = create<SelectionState>((set, get) => ({
       selectedTableIds: new Set(ids),
       selectedRelationshipIds: new Set(),
       selectedNoteIds: new Set(),
+    }),
+
+  setSelection: ({ tableIds, noteIds = [], relationshipIds = [] }) =>
+    set({
+      selectedTableIds: new Set(tableIds),
+      selectedNoteIds: new Set(noteIds),
+      selectedRelationshipIds: new Set(relationshipIds),
     }),
 
   deselectAll: () =>

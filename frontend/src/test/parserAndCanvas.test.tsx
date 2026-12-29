@@ -7,6 +7,10 @@ import { ZOMATO_DEMO_DSL } from '@/features/editor/constants/zomatoSchema';
 import { syncNodesToFeatureStores } from '@/features/canvas/services/storeSync.service';
 import { ColumnRow } from '@/features/column/components/ColumnRow/ColumnRow';
 import { Table } from '@/features/table/components/Table/Table';
+import { CanvasToolbar } from '@/features/canvas/components/CanvasToolbar/CanvasToolbar';
+import { useCanvasInteractionStore } from '@/features/canvas/stores/canvasInteraction.store';
+import { useCanvasSelectionStore } from '@/features/canvas/stores/canvasSelection.store';
+import { computeAreaSelection } from '@/features/canvas/services/selection.service';
 
 describe('Forgiving DBML Parser, Canvas Mapping, Enums & Records', () => {
   beforeEach(() => {
@@ -116,5 +120,69 @@ Table orders {
     fireEvent.click(recordsButton);
     expect(screen.getByText('Truffles')).toBeInTheDocument();
     expect(screen.getByText('Hide')).toBeInTheDocument();
+  });
+
+  it('toggles between Pointer/Select and Hand/Pan tools in CanvasToolbar', () => {
+    useCanvasInteractionStore.getState().setTool('pointer');
+
+    render(
+      <CanvasToolbar
+        onZoomIn={() => {}}
+        onZoomOut={() => {}}
+        onFitView={() => {}}
+        isSidebarOpen={true}
+        onToggleSidebar={() => {}}
+      />,
+    );
+
+    const handBtn = screen.getByRole('button', { name: 'Hand / Pan (H)' });
+    const pointerBtn = screen.getByRole('button', { name: 'Pointer / Select (V)' });
+
+    expect(useCanvasInteractionStore.getState().activeTool).toBe('pointer');
+    fireEvent.click(handBtn);
+    expect(useCanvasInteractionStore.getState().activeTool).toBe('hand');
+    fireEvent.click(pointerBtn);
+    expect(useCanvasInteractionStore.getState().activeTool).toBe('pointer');
+  });
+
+  it('syncs single, multi, and cleared selections atomically and preserves selection on DSL re-sync', () => {
+    const store = useCanvasSelectionStore.getState();
+    store.deselectAll();
+
+    // Single table selection sync
+    store.setSelection({ tableIds: ['table-users'] });
+    expect(useCanvasSelectionStore.getState().selectedTableIds.has('table-users')).toBe(true);
+    expect(useCanvasSelectionStore.getState().selectedNoteIds.size).toBe(0);
+
+    // Mixed table + note + relationship selection sync
+    store.setSelection({
+      tableIds: ['table-users', 'table-orders'],
+      noteIds: ['note-1'],
+      relationshipIds: ['rel-1'],
+    });
+    expect(useCanvasSelectionStore.getState().selectedTableIds.size).toBe(2);
+    expect(useCanvasSelectionStore.getState().selectedNoteIds.has('note-1')).toBe(true);
+    expect(useCanvasSelectionStore.getState().selectedRelationshipIds.has('rel-1')).toBe(true);
+
+    // Partial intersection selection geometry
+    const area = computeAreaSelection(
+      [
+        { id: 't1', x: 100, y: 100, width: 240, height: 200 },
+        { id: 't2', x: 500, y: 500, width: 240, height: 200 },
+      ],
+      { x: 50, y: 50, width: 80, height: 80 },
+    );
+    expect(Array.from(area.selectedIds)).toEqual(['t1']);
+
+    // Preserve node.selected across dslAstToCanvasNodes sync
+    const ast = parseDsl(`
+Table users {
+  id uuid [pk]
+}
+`);
+    const first = dslAstToCanvasNodes(ast, [], []);
+    first.nodes[0] = { ...first.nodes[0]!, selected: true };
+    const second = dslAstToCanvasNodes(ast, first.nodes, first.edges);
+    expect(second.nodes[0]?.selected).toBe(true);
   });
 });

@@ -4,6 +4,7 @@ import {
   Background,
   MiniMap,
   BackgroundVariant,
+  SelectionMode,
   useReactFlow,
   type OnConnect,
   type OnNodesChange,
@@ -63,10 +64,7 @@ export const CanvasCore = memo(function CanvasCore({
 }: CanvasCoreProps): ReactNode {
   const setViewport = useCanvasViewportStore((s) => s.setViewport);
   const deselectAll = useCanvasSelectionStore((s) => s.deselectAll);
-  const selectTable = useCanvasSelectionStore((s) => s.selectTable);
-  const selectNote = useCanvasSelectionStore((s) => s.selectNote);
-  const selectRelationship = useCanvasSelectionStore((s) => s.selectRelationship);
-  const selectMultipleTables = useCanvasSelectionStore((s) => s.selectMultipleTables);
+  const setSelection = useCanvasSelectionStore((s) => s.setSelection);
   const activeTool = useCanvasInteractionStore((s) => s.activeTool);
   const { onTableHover, onTableLeave } = useCanvasHover(edges);
   const { openMenu } = useCanvasContextMenu();
@@ -119,40 +117,22 @@ export const CanvasCore = memo(function CanvasCore({
     deselectAll();
   }, [deselectAll]);
 
-  const handleNodeClick = useCallback(
-    (e: AnyMouseEvent, node: Node) => {
-      const multi = (e as ReactMouseEvent).metaKey || (e as ReactMouseEvent).ctrlKey;
-      if (node.type === 'table') {
-        const data = node.data as unknown as TableNodeData;
-        selectTable(data.tableId, multi);
-      } else if (node.type === 'note') {
-        const data = node.data as unknown as NoteNodeData;
-        selectNote(data.noteId, multi);
-      }
-    },
-    [selectTable, selectNote],
-  );
-
-  const handleEdgeClick = useCallback(
-    (e: AnyMouseEvent, edge: Edge) => {
-      const multi = (e as ReactMouseEvent).metaKey || (e as ReactMouseEvent).ctrlKey;
-      const data = edge.data as unknown as RelationshipEdgeData;
-      selectRelationship(data.relationshipId, multi);
-    },
-    [selectRelationship],
-  );
-
-  // Sync rubber-band (drag) multi-selection to Zustand
+  // Keep Zustand selection store accurately synced with ReactFlow for single, multi, and marquee selections
   const handleSelectionChange = useCallback(
-    ({ nodes: selectedNodes }: OnSelectionChangeParams) => {
+    ({ nodes: selectedNodes, edges: selectedEdges }: OnSelectionChangeParams) => {
       const tableIds = selectedNodes
         .filter((n) => n.type === 'table')
         .map((n) => (n.data as unknown as TableNodeData).tableId);
-      if (tableIds.length > 1) {
-        selectMultipleTables(tableIds);
-      }
+      const noteIds = selectedNodes
+        .filter((n) => n.type === 'note')
+        .map((n) => (n.data as unknown as NoteNodeData).noteId);
+      const relationshipIds = selectedEdges
+        .filter((e) => e.type === 'relationship' && e.data)
+        .map((e) => (e.data as unknown as RelationshipEdgeData).relationshipId);
+
+      setSelection({ tableIds, noteIds, relationshipIds });
     },
-    [selectMultipleTables],
+    [setSelection],
   );
 
   const handlePaneContextMenu = useCallback(
@@ -220,7 +200,7 @@ export const CanvasCore = memo(function CanvasCore({
   }, []);
 
   return (
-    <div ref={containerRef} className="w-full h-full">
+    <div ref={containerRef} data-tool={activeTool} className="w-full h-full">
       <ReactFlow
       nodes={nodes}
       edges={edges}
@@ -230,9 +210,7 @@ export const CanvasCore = memo(function CanvasCore({
       {...(onEdgesChange && { onEdgesChange })}
       {...(onConnect && { onConnect })}
       onPaneClick={handlePaneClick}
-      onNodeClick={handleNodeClick}
       onNodeDoubleClick={handleNodeDoubleClick}
-      onEdgeClick={handleEdgeClick}
       onSelectionChange={handleSelectionChange}
       onPaneContextMenu={handlePaneContextMenu}
       onNodeContextMenu={handleNodeContextMenu}
@@ -243,10 +221,15 @@ export const CanvasCore = memo(function CanvasCore({
       maxZoom={CANVAS.MAX_ZOOM}
       defaultViewport={{ x: 0, y: 0, zoom: CANVAS.DEFAULT_ZOOM }}
       panOnScroll
-      panOnDrag={activeTool === 'hand' || activeTool === 'pointer' ? true : [1, 2]}
-      selectionOnDrag={false}
+      panOnDrag={activeTool === 'hand' ? true : [1, 2]}
+      selectionOnDrag={activeTool === 'pointer'}
+      selectionMode={SelectionMode.Partial}
       selectionKeyCode="Shift"
-      selectNodesOnDrag={false}
+      multiSelectionKeyCode={['Meta', 'Control', 'Shift']}
+      selectNodesOnDrag={true}
+      nodeDragThreshold={3}
+      autoPanOnSelection
+      autoPanOnNodeDrag
       panActivationKeyCode="Space"
       nodesDraggable={nodesDraggable}
       nodesConnectable={nodesConnectable}

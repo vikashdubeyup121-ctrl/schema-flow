@@ -25,6 +25,7 @@ import {
 } from '@/features/canvas';
 import { useCanvasContextMenuStore } from '@/features/canvas/stores/canvasContextMenu.store';
 import { useCanvasSelectionStore } from '@/features/canvas/stores/canvasSelection.store';
+import { useCanvasInteractionStore } from '@/features/canvas/stores/canvasInteraction.store';
 import { TABLE_COLORS, CANVAS } from '@/features/canvas/constants/canvas.constants';
 import type { TableNodeData, NoteNodeData, RelationshipEdgeData } from '@/features/canvas/types/CanvasNode';
 import type { RelationshipType } from '@/features/canvas/types/Canvas';
@@ -62,6 +63,8 @@ function DemoWorkspaceInner(): ReactNode {
   const { zoomIn, zoomOut, fitView, screenToFlowPosition, setCenter } = useReactFlow();
   const { x: menuX, y: menuY } = useCanvasContextMenuStore();
   const selectMultipleTables = useCanvasSelectionStore((s) => s.selectMultipleTables);
+  const deselectAll = useCanvasSelectionStore((s) => s.deselectAll);
+  const setTool = useCanvasInteractionStore((s) => s.setTool);
   const isOpen = useEditorStore((s) => s.isOpen);
   const width = useEditorStore((s) => s.width);
   const toggleSidebar = useEditorStore((s) => s.toggleSidebar);
@@ -158,6 +161,12 @@ function DemoWorkspaceInner(): ReactNode {
         promptLogin('save your diagram');
         return;
       }
+      if (e.key === 'Escape') {
+        deselectAll();
+        setNodes((ns) => ns.map((n) => (n.selected ? { ...n, selected: false } : n)));
+        setEdges((es) => es.map((edge) => (edge.selected ? { ...edge, selected: false } : edge)));
+        return;
+      }
       const target = e.target as HTMLElement;
       const isEditing =
         target.tagName === 'INPUT' ||
@@ -166,16 +175,27 @@ function DemoWorkspaceInner(): ReactNode {
         target.closest('.cm-editor') !== null;
       if (isEditing) return;
       if (e.key === 'e' || e.key === 'E') toggleSidebar();
+      else if (e.key === 'v' || e.key === 'V') setTool('pointer');
+      else if (e.key === 'h' || e.key === 'H') setTool('hand');
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [toggleSidebar, promptLogin]);
+  }, [toggleSidebar, promptLogin, deselectAll, setTool]);
 
   const handleNodesChange = useCallback(
     (changes: NodeChange[]) => {
       setNodes((ns) => {
         const updated = applyNodeChanges(changes, ns);
-        syncNodesToFeatureStores(updated, edges, 'geometry');
+        const shouldSync = changes.some(
+          (c) =>
+            (c.type === 'position' && c.dragging === false) ||
+            c.type === 'add' ||
+            c.type === 'remove' ||
+            c.type === 'dimensions',
+        );
+        if (shouldSync) {
+          syncNodesToFeatureStores(updated, edges, 'geometry');
+        }
         return updated;
       });
     },

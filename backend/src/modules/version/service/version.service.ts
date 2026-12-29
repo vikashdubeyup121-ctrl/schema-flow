@@ -48,9 +48,11 @@ export class VersionService {
     await this.draftService.discardDraft(diagramId);
   }
 
-  async publishDraft(userId: string, diagramId: string, revisionNumber: number) {
+  async publishDraft(userId: string, diagramId: string, revisionNumber: number, versionNote?: string) {
     await this.authorize(userId, diagramId, 'EDITOR');
-    return this.publishService.publishDraft(diagramId, userId, revisionNumber);
+    return versionNote !== undefined
+      ? this.publishService.publishDraft(diagramId, userId, revisionNumber, versionNote)
+      : this.publishService.publishDraft(diagramId, userId, revisionNumber);
   }
 
   async getReviewSummary(userId: string, versionId: string) {

@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect, type ReactNode } from 'react';
 import { useCanvasInteractionStore } from '../../stores/canvasInteraction.store';
 import {
-  MoveIcon,
   AddIcon,
   NoteIcon,
   ZoomInIcon,
@@ -13,7 +12,7 @@ import {
   AutoLayoutIcon,
   ChevronDownIcon,
 } from '@/shared/icons';
-import { Send } from 'lucide-react';
+import { Send, MousePointer2, Hand } from 'lucide-react';
 
 interface CanvasToolbarProps {
   onAddTable?: (() => void) | undefined;
@@ -145,11 +144,19 @@ export function CanvasToolbar({
       <Divider />
 
       <ToolButton
-        label="Pointer (V)"
+        label="Pointer / Select (V)"
         active={activeTool === 'pointer'}
         onClick={() => setTool('pointer')}
       >
-        <MoveIcon size={16} />
+        <MousePointer2 size={16} />
+      </ToolButton>
+
+      <ToolButton
+        label="Hand / Pan (H)"
+        active={activeTool === 'hand'}
+        onClick={() => setTool('hand')}
+      >
+        <Hand size={16} />
       </ToolButton>
 
       <Divider />

@@ -71,8 +71,17 @@ button:not(:disabled),
 }
 
 /* React Flow overrides */
-.react-flow__pane {
+[data-tool='pointer'] .react-flow__pane {
   cursor: default;
+}
+
+[data-tool='hand'] .react-flow__pane {
+  cursor: grab;
+}
+
+[data-tool='hand'] .react-flow__pane.dragging,
+[data-tool='hand'] .react-flow__pane:active {
+  cursor: grabbing;
 }
 
 .react-flow__node {
@@ -81,6 +90,18 @@ button:not(:disabled),
 
 .react-flow__node:active {
   cursor: grabbing;
+}
+
+.react-flow__selection {
+  background: hsl(var(--selected) / 0.12) !important;
+  border: 1.5px solid hsl(var(--selected)) !important;
+  border-radius: 4px;
+}
+
+.react-flow__nodesselection-rect {
+  background: hsl(var(--selected) / 0.06) !important;
+  border: 1.5px dashed hsl(var(--selected) / 0.75) !important;
+  border-radius: 8px;
 }
 
 .react-flow__renderer,

@@ -59,12 +59,17 @@ export async function deleteDiagram(id: string, projectId: string): Promise<void
   await queryClient.invalidateQueries({ queryKey: diagramKeys.byProject(projectId) });
 }
 
-export async function publishDiagram(id: string, projectId: string): Promise<Diagram> {
+export async function publishDiagram(id: string, projectId: string, versionNote?: string): Promise<Diagram> {
   if (Features.mockData) {
     return Promise.resolve({ id, name: '', projectId, description: undefined, dslText: null, publishedDslText: null, versionTag: 'v1', viewport: {x:0, y:0, zoom:1}, updatedBy: null, createdAt: '', updatedAt: '' });
   }
-  const response = await apiClient.post<DiagramResponse>(`/diagrams/${id}/publish`);
+  const trimmedNote = versionNote?.trim();
+  const response = await apiClient.post<DiagramResponse>(
+    `/diagrams/${id}/publish`,
+    trimmedNote ? { versionNote: trimmedNote } : {},
+  );
   const diagram = mapDiagramResponseToDiagram(response.data);
+  queryClient.setQueryData(diagramKeys.detail(id), diagram);
   await queryClient.invalidateQueries({ queryKey: diagramKeys.byProject(projectId) });
   await queryClient.invalidateQueries({ queryKey: diagramKeys.detail(id) });
   return diagram;

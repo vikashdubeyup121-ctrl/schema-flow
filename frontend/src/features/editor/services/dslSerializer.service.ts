@@ -10,6 +10,7 @@ function serializeTable(data: TableNodeData): string {
   }
 
   for (const col of data.columns) {
+    if (col.reviewState === 'deleted') continue;
     const constraints: string[] = [];
 
     if (col.primaryKey) constraints.push('pk');
@@ -67,13 +68,17 @@ function relationshipTypeToRefSymbol(
 export function serializeToDsl(nodes: Node[], edges: Edge[]): string {
   const parts: string[] = [];
 
-  const tableNodes = nodes.filter((n) => n.type === 'table');
+  const tableNodes = nodes.filter(
+    (n) => n.type === 'table' && (n.data as unknown as TableNodeData).reviewState !== 'deleted',
+  );
   for (const node of tableNodes) {
     const data = node.data as unknown as TableNodeData;
     parts.push(serializeTable(data));
   }
 
-  const noteNodes = nodes.filter((n) => n.type === 'note');
+  const noteNodes = nodes.filter(
+    (n) => n.type === 'note' && (n.data as unknown as NoteNodeData).reviewState !== 'deleted',
+  );
   for (const node of noteNodes) {
     const data = node.data as unknown as NoteNodeData;
     parts.push(serializeNote(data));
@@ -82,7 +87,7 @@ export function serializeToDsl(nodes: Node[], edges: Edge[]): string {
   const refLines: string[] = [];
   for (const edge of edges) {
     const data = edge.data as unknown as RelationshipEdgeData;
-    if (!data) continue;
+    if (!data || data.reviewState === 'deleted') continue;
 
     // Find source and target column names from the handle IDs
     // sourceHandle format: "col-<id>-source", targetHandle format: "col-<id>-target"

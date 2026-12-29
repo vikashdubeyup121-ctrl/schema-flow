@@ -11,6 +11,7 @@ interface UseEditorSyncOptions {
   nodes: Node[];
   edges: Edge[];
   publishedDslText?: string | null;
+  previewVersionId?: string | null;
   nodesData?: any;
   onNodesChange: (nodes: Node[]) => void;
   onEdgesChange: (edges: Edge[]) => void;
@@ -99,7 +100,7 @@ export function useEditorSync(options: UseEditorSyncOptions): UseEditorSyncRetur
       isSyncingFromEditorRef.current = false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [options.enabled, options.publishedDslText]);
+  }, [options.enabled, options.publishedDslText, options.previewVersionId]);
 
   return { dslText, onDslChange, syncCanvasToEditor };
 }

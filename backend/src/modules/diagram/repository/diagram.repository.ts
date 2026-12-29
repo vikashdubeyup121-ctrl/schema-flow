@@ -1,5 +1,20 @@
 import { PrismaClient, Diagram } from '@prisma/client';
 
+const VERSION_SELECT = {
+  id: true,
+  diagramId: true,
+  versionNumber: true,
+  status: true,
+  basedOnVersionId: true,
+  createdBy: true,
+  publishedBy: true,
+  versionNote: true,
+  revisionNumber: true,
+  createdAt: true,
+  publishedAt: true,
+  publishedByUser: { select: { name: true, email: true } },
+} as const;
+
 export class DiagramRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
@@ -14,35 +29,27 @@ export class DiagramRepository {
         },
       });
 
-      // 2. Create Published Version 1
-      const version1 = await tx.diagramVersion.create({
-        data: {
-          diagramId: diagram.id,
-          versionNumber: 1,
-          status: 'PUBLISHED',
-          createdBy: userId,
-          publishedBy: userId,
-          publishedAt: new Date(),
-        },
-      });
-
-      // 3. Create Draft Version
+      // 2. Create initial Draft Version (v1 is only published when user explicitly publishes)
       const draft = await tx.diagramVersion.create({
         data: {
           diagramId: diagram.id,
-          versionNumber: 2,
+          versionNumber: 1,
           status: 'DRAFT',
-          basedOnVersionId: version1.id,
+          basedOnVersionId: null,
           createdBy: userId,
         },
       });
 
-      // 4. Update diagram with version references
+      // 3. Update diagram with active draft reference (no published version yet)
       return tx.diagram.update({
         where: { id: diagram.id },
         data: {
-          latestPublishedVersionId: version1.id,
+          latestPublishedVersionId: null,
           activeDraftVersionId: draft.id,
+        },
+        include: {
+          updatedByUser: { select: { name: true } },
+          versions: { select: VERSION_SELECT },
         },
       });
     });
@@ -54,7 +61,7 @@ export class DiagramRepository {
       include: { 
         updatedByUser: { select: { name: true } },
         versions: {
-          select: { id: true, diagramId: true, versionNumber: true, status: true, basedOnVersionId: true, createdBy: true, publishedBy: true, revisionNumber: true, createdAt: true, publishedAt: true, publishedByUser: { select: { name: true, email: true } } }
+          select: VERSION_SELECT,
         } 
       },
     });
@@ -164,7 +171,7 @@ export class DiagramRepository {
       include: { 
         updatedByUser: { select: { name: true } },
         versions: {
-          select: { id: true, diagramId: true, versionNumber: true, status: true, basedOnVersionId: true, createdBy: true, publishedBy: true, revisionNumber: true, createdAt: true, publishedAt: true, publishedByUser: { select: { name: true, email: true } } }
+          select: VERSION_SELECT,
         }
       },
       orderBy: { updatedAt: 'desc' },
@@ -179,12 +186,12 @@ export class DiagramRepository {
         include: { 
           updatedByUser: { select: { name: true } },
           versions: {
-            select: { id: true, diagramId: true, versionNumber: true, status: true, basedOnVersionId: true, createdBy: true, publishedBy: true, revisionNumber: true, createdAt: true, publishedAt: true, publishedByUser: { select: { name: true, email: true } } }
+            select: VERSION_SELECT,
           }
         },
       });
 
-      if (data.dslText && diagram.activeDraftVersionId) {
+      if (data.dslText !== undefined && diagram.activeDraftVersionId) {
         // We need to parse the DSL and populate the schema tables to reflect reality in the DB.
         const { parseDsl } = await import('../parser/dslParser');
         const ast = parseDsl(data.dslText);
@@ -313,7 +320,7 @@ export class DiagramRepository {
     });
   }
 
-  async publish(id: string, userId: string): Promise<Diagram> {
+  async publish(id: string, userId: string, versionNote?: string): Promise<Diagram> {
     return this.prisma.$transaction(async (tx) => {
       const diagram = await tx.diagram.findUniqueOrThrow({
         where: { id },
@@ -322,10 +329,12 @@ export class DiagramRepository {
 
       if (!diagram.activeDraftVersionId) return diagram;
 
-      // If the draft code is identical to the published code, there's nothing new to publish.
-      if (diagram.dslText === diagram.publishedDslText) {
+      // If the draft code is identical to the published code (or empty on initial publish), skip.
+      if (diagram.dslText === diagram.publishedDslText || (!diagram.publishedDslText && !diagram.dslText?.trim())) {
         return diagram;
       }
+
+      const trimmedNote = versionNote?.trim() || null;
 
       // 1. Mark current draft as published
       const publishedVersion = await tx.diagramVersion.update({
@@ -335,6 +344,7 @@ export class DiagramRepository {
           publishedBy: userId,
           publishedAt: new Date(),
           dslText: diagram.dslText,
+          versionNote: trimmedNote,
         }
       });
 
@@ -357,7 +367,8 @@ export class DiagramRepository {
       });
 
       // 3. Create a new draft based on this newly published version
-      const nextVersionNumber = diagram.versions.length + 1;
+      const maxVersion = diagram.versions.reduce((max: number, v: any) => Math.max(max, v.versionNumber ?? 0), 0);
+      const nextVersionNumber = Math.max(maxVersion, diagram.versions.length) + 1;
       const newDraft = await tx.diagramVersion.create({
         data: {
           diagramId: diagram.id,
@@ -385,7 +396,7 @@ export class DiagramRepository {
         include: {
           updatedByUser: { select: { name: true } },
           versions: {
-            select: { id: true, diagramId: true, versionNumber: true, status: true, basedOnVersionId: true, createdBy: true, publishedBy: true, revisionNumber: true, createdAt: true, publishedAt: true, publishedByUser: { select: { name: true, email: true } } }
+            select: VERSION_SELECT,
           }
         }
       });

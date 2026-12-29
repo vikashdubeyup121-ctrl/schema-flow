@@ -19,7 +19,7 @@ export const NoteBody = memo(function NoteBody({
   onKeyDown,
 }: NoteBodyProps): ReactNode {
   return (
-    <div className="flex-1 overflow-auto p-2 nodrag">
+    <div className={`flex-1 overflow-auto p-2 ${isEditing ? 'nodrag nowheel' : ''}`}>
       {isEditing ? (
         <textarea
           value={editValue}

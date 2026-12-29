@@ -114,16 +114,16 @@ export const Table = memo(function Table({ tableId }: TableProps): ReactNode {
 
   return (
     <div
-      className="rounded-lg overflow-hidden"
+      className="rounded-lg overflow-hidden select-none"
       style={{
         backgroundColor: table.color ? `color-mix(in srgb, ${table.color} 6%, hsl(var(--card)))` : 'hsl(var(--card))',
         border: borderStyle,
         minWidth: TABLE.MIN_WIDTH,
         minHeight: estimatedHeight,
         opacity: isDeleted ? 0.6 : shouldDim ? 0.35 : 1,
-        transition: 'opacity 0.15s ease, border-color 0.15s ease',
+        transition: 'opacity 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease',
         boxShadow: isSelected
-          ? '0 0 0 2px hsl(var(--selected) / 0.25), 0 8px 20px -6px rgba(0, 0, 0, 0.18)'
+          ? '0 0 0 2px hsl(var(--selected)), 0 10px 24px -6px rgba(0, 0, 0, 0.22)'
           : '0 2px 8px -2px rgba(15, 23, 42, 0.12)',
       }}
     >

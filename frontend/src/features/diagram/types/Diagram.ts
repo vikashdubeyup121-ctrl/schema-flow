@@ -1,3 +1,7 @@
+import type { DiagramVersionDTO } from './DiagramDTO';
+
+export type DiagramVersion = DiagramVersionDTO;
+
 export interface Diagram {
   id: string;
   projectId: string;
@@ -12,5 +16,5 @@ export interface Diagram {
   updatedAt: string;
   updatedBy: string | null;
   updatedByName?: string | undefined;
-  versions?: any[] | undefined;
+  versions?: DiagramVersion[] | undefined;
 }

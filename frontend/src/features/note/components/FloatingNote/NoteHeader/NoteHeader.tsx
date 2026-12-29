@@ -35,7 +35,7 @@ export const NoteHeader = memo(function NoteHeader({
   return (
     <div
       onDoubleClick={onHeaderDoubleClick}
-      className="flex items-center justify-between px-2 shrink-0 cursor-pointer"
+      className="flex items-center justify-between px-2 shrink-0 cursor-grab active:cursor-grabbing"
       style={{
         height: 28,
         borderBottom: '1px solid hsl(var(--border))',

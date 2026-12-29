@@ -90,10 +90,16 @@ const lightCodeMirrorTheme = EditorView.theme({
     color: 'hsl(var(--foreground))',
   },
   '.cm-activeLine': {
-    backgroundColor: 'hsl(var(--surface))',
+    backgroundColor: 'rgba(15, 23, 42, 0.04)',
+  },
+  '&:has(.cm-selectionBackground) .cm-activeLine': {
+    backgroundColor: 'transparent',
   },
   '.cm-selectionBackground, ::selection': {
-    backgroundColor: 'rgba(37, 99, 235, 0.18) !important',
+    backgroundColor: 'rgba(37, 99, 235, 0.22) !important',
+  },
+  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': {
+    backgroundColor: 'rgba(37, 99, 235, 0.24) !important',
   },
   '.cm-cursor': {
     borderLeftColor: 'hsl(var(--selected))',
@@ -107,6 +113,9 @@ const darkCodeMirrorTheme = EditorView.theme({
   },
   '.cm-activeLine': {
     backgroundColor: 'rgba(255, 255, 255, 0.04)',
+  },
+  '&:has(.cm-selectionBackground) .cm-activeLine': {
+    backgroundColor: 'transparent',
   },
   '.cm-selectionBackground': {
     backgroundColor: 'rgba(59, 130, 246, 0.35) !important',
@@ -157,6 +166,7 @@ interface EditorVersion {
   id: string;
   versionNumber: number;
   status: string;
+  versionNote?: string | null;
   publishedAt?: string | null;
   publishedBy?: string | null;
   publishedByUser?: { name?: string | null; email?: string | null } | null;
@@ -441,6 +451,11 @@ export const EditorPanel = memo(function EditorPanel({
                       <div className="text-xs text-muted-foreground mt-1">
                         by {v.publishedByUser?.name || v.publishedByUser?.email || `User ${v.publishedBy.slice(0, 5)}`}
                       </div>
+                    )}
+                    {v.versionNote && (
+                      <p className="mt-2 text-xs text-foreground/90 bg-background/70 border border-border/60 rounded-md px-2.5 py-1.5 whitespace-pre-wrap break-words">
+                        {v.versionNote}
+                      </p>
                     )}
                   </div>
                 ))}

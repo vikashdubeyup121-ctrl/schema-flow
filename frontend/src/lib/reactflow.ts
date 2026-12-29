@@ -13,6 +13,7 @@ export {
   Panel,
   BackgroundVariant,
   MarkerType,
+  SelectionMode,
   Position,
   Handle,
   NodeResizer,

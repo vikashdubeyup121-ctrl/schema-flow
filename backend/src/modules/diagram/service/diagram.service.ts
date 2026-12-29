@@ -52,8 +52,8 @@ export class DiagramService {
     return this.diagramRepository.saveViewport(id, dto.x, dto.y, dto.zoom);
   }
 
-  async publish(userId: string, id: string): Promise<Diagram> {
+  async publish(userId: string, id: string, versionNote?: string): Promise<Diagram> {
     await this.get(userId, id, 'EDITOR'); // validates ownership and existence
-    return this.diagramRepository.publish(id, userId);
+    return this.diagramRepository.publish(id, userId, versionNote);
   }
 }

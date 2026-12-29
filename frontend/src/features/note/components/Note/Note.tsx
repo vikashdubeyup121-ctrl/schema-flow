@@ -66,7 +66,7 @@ export const Note = memo(function Note({ noteId }: NoteProps): ReactNode {
 
   const reviewColor = REVIEW_STATE_COLORS[note.reviewState];
   const borderStyle =
-    note.reviewState !== 'published'
+    note.reviewState !== 'published' && note.reviewState !== 'unchanged'
       ? `2px solid ${reviewColor}`
       : isSelected
         ? '2px solid hsl(var(--selected))'

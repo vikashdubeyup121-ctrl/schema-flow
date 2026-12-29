@@ -1,6 +1,6 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { DiagramService } from '../service/diagram.service';
-import { CreateDiagramSchema, UpdateDiagramSchema, ViewportSchema } from '../dto/diagram.dto';
+import { CreateDiagramSchema, UpdateDiagramSchema, ViewportSchema, PublishDiagramSchema } from '../dto/diagram.dto';
 import { DiagramMapper } from '../mapper/diagram.mapper';
 
 export class DiagramController {
@@ -106,8 +106,12 @@ export class DiagramController {
 
   publish = async (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
     const user = (req as any).user;
+    const result = PublishDiagramSchema.safeParse(req.body ?? {});
+    if (!result.success) {
+      return reply.status(400).send({ success: false, error: { code: 'VALIDATION_ERROR', message: result.error.issues[0].message } });
+    }
     try {
-      const diagram = await this.diagramService.publish(user.userId, req.params.id);
+      const diagram = await this.diagramService.publish(user.userId, req.params.id, result.data.versionNote);
       reply.send({ success: true, data: DiagramMapper.toResponse(diagram) });
     } catch (err: any) {
       const status = err.message === 'DIAGRAM_NOT_FOUND' ? 404 : err.message === 'FORBIDDEN' ? 403 : 500;

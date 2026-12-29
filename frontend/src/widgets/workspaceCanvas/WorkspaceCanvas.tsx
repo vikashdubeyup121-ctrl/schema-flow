@@ -28,12 +28,14 @@ import {
 } from '@/features/canvas';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { useProjectMembers, ManageMembersModal } from '@/features/project';
+import { PublishDiagramModal, type PublishSummary } from '@/features/diagram';
 import { projectQueryOptions } from '@/features/project/api/queries';
 import { projectKeys } from '@/features/project/api/keys';
 import { apiClient } from '@/shared/api/apiClient';
 import { Toast } from '@/shared/stores/toast.store';
 import { useCanvasContextMenuStore } from '@/features/canvas/stores/canvasContextMenu.store';
 import { useCanvasSelectionStore } from '@/features/canvas/stores/canvasSelection.store';
+import { useCanvasInteractionStore } from '@/features/canvas/stores/canvasInteraction.store';
 import { TABLE_COLORS, CANVAS } from '@/features/canvas/constants/canvas.constants';
 import type { TableNodeData, NoteNodeData, RelationshipEdgeData } from '@/features/canvas/types/CanvasNode';
 import type { RelationshipType } from '@/features/canvas/types/Canvas';
@@ -63,6 +65,8 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
   const { zoomIn, zoomOut, fitView, screenToFlowPosition, setCenter } = useReactFlow();
   const { x: menuX, y: menuY } = useCanvasContextMenuStore();
   const selectMultipleTables = useCanvasSelectionStore((s) => s.selectMultipleTables);
+  const deselectAll = useCanvasSelectionStore((s) => s.deselectAll);
+  const setTool = useCanvasInteractionStore((s) => s.setTool);
   const isOpen = useEditorStore((s) => s.isOpen);
   const width = useEditorStore((s) => s.width);
   const toggleSidebar = useEditorStore((s) => s.toggleSidebar);
@@ -196,8 +200,12 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
   const [showOnlyChanges, setShowOnlyChanges] = useState(false);
   const [isDownloadingImage, setIsDownloadingImage] = useState(false);
   const [previewVersion, setPreviewVersion] = useState<any>(null);
+  const [previewBaselineDsl, setPreviewBaselineDsl] = useState<string | null>(null);
   const [isVersionLoading, setIsVersionLoading] = useState(false);
   const [draftBackup, setDraftBackup] = useState<string | null>(null);
+  const [draftDirtyBackup, setDraftDirtyBackup] = useState(false);
+  const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
+  const [isPublishing, setIsPublishing] = useState(false);
 
   const handleDownloadImage = async () => {
     if (isDownloadingImage) return;
@@ -224,6 +232,12 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
           c => c.reviewState === 'created' || c.reviewState === 'modified' || c.reviewState === 'deleted'
         );
         if ((data.reviewState === 'unchanged' || data.reviewState === 'published') && !hasModifiedColumns) {
+          return { ...n, hidden: true };
+        }
+      }
+      if (n.type === 'note') {
+        const data = n.data as unknown as NoteNodeData;
+        if (data.reviewState === 'unchanged' || data.reviewState === 'published') {
           return { ...n, hidden: true };
         }
       }
@@ -257,10 +271,13 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
     }
   }, [diagram, hasInitialized, setDslText]);
 
+  const effectivePublishedDslText = previewVersion ? previewBaselineDsl : (diagram?.publishedDslText ?? null);
+
   const { dslText, onDslChange, syncCanvasToEditor } = useEditorSync({
     nodes,
     edges,
-    publishedDslText: diagram?.publishedDslText ?? null,
+    publishedDslText: effectivePublishedDslText,
+    previewVersionId: previewVersion?.id ?? null,
     nodesData: diagram?.nodesData,
     onNodesChange: (newNodes) => {
       setNodes(newNodes);
@@ -276,39 +293,53 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
   });
 
   const handlePreviewVersion = useCallback(async (version: any) => {
-    if (!previewVersion) setDraftBackup(dslText);
+    if (!previewVersion) {
+      setDraftBackup(dslText);
+      setDraftDirtyBackup(isDirty);
+    }
     try {
       setIsVersionLoading(true);
       const fullVersion = await queryClient.fetchQuery(versionQueryOptions(diagramId, version.id));
+      const publishedVersionsAsc = (diagram?.versions || [])
+        .filter((v: any) => v.status === 'PUBLISHED')
+        .sort((a: any, b: any) => a.versionNumber - b.versionNumber);
+      const currentIdx = publishedVersionsAsc.findIndex((v: any) => v.id === version.id);
+      const prevVersion = currentIdx > 0 ? publishedVersionsAsc[currentIdx - 1] : null;
+
+      let baselineDsl: string | null = null;
+      if (prevVersion) {
+        const prevFull = await queryClient.fetchQuery(versionQueryOptions(diagramId, prevVersion.id));
+        baselineDsl = prevFull?.dslText?.trim() ? prevFull.dslText : null;
+      }
+
+      setPreviewBaselineDsl(baselineDsl);
+      setDslText(fullVersion.dslText || '');
       setPreviewVersion({ ...version, ...fullVersion });
-      
-      // Defer the heavy onDslChange to allow the browser to paint the loader
+
       setTimeout(() => {
-        onDslChange(fullVersion.dslText || '');
-        // Hide loader after ReactFlow has time to process the new nodes
-        setTimeout(() => {
-          setIsVersionLoading(false);
-        }, 300);
-      }, 50);
+        setIsVersionLoading(false);
+      }, 150);
     } catch (e) {
       setIsVersionLoading(false);
       await handleServerMutationError(e, 'Failed to load version details');
     }
-  }, [diagramId, dslText, onDslChange, previewVersion, queryClient, handleServerMutationError]);
+  }, [diagram?.versions, diagramId, dslText, isDirty, previewVersion, setDslText, handleServerMutationError]);
 
   const handleExitPreview = useCallback(() => {
     setIsVersionLoading(true);
     setTimeout(() => {
       if (draftBackup !== null) {
-        onDslChange(draftBackup);
+        setDslText(draftBackup);
       }
+      setPreviewBaselineDsl(null);
       setPreviewVersion(null);
       setDraftBackup(null);
+      setIsDirty(draftDirtyBackup);
       setTimeout(() => {
         setIsVersionLoading(false);
-      }, 300);
+      }, 150);
     }, 50);
-  }, [draftBackup, onDslChange]);
+  }, [draftBackup, draftDirtyBackup, setDslText]);
 
   const handleRestoreVersion = useCallback(async () => {
     if (!previewVersion || !diagram) return;
@@ -321,6 +352,7 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
         restoredDsl
       );
       setDslText(restoredDsl);
+      setPreviewBaselineDsl(null);
       setDraftBackup(null);
       setPreviewVersion(null);
       setIsDirty(false);
@@ -371,32 +403,93 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
     [nodes, isReadOnly],
   );
 
-  const { status: autosaveStatus, lastSavedAt, flush } = useCanvasAutosave({
-    isDirty: isDirty && !isReadOnly && !previewVersion,
-    onSave: async () => {
-      if (diagram && !isReadOnly && !previewVersion) {
-        const nodesData: Record<string, {x: number, y: number}> = {};
-        nodes.forEach((n) => {
-          if (n.type === 'table' || n.type === 'note' || n.type === 'enum') {
-            const data = n.data as any;
-            const key = n.type === 'table' ? data.name : n.type === 'note' ? data.noteId : data.enumId;
-            if (key) {
-              nodesData[key] = { x: Math.round(n.position.x), y: Math.round(n.position.y) };
-            }
-          }
-        });
-        try {
-          await updateDiagram(diagramId, undefined, diagram.projectId, dslText, nodesData);
-        } catch (err) {
-          await handleServerMutationError(err, 'Failed to save diagram changes');
-          throw err;
+  const saveDiagramSnapshot = useCallback(async () => {
+    if (!diagram || isReadOnly || previewVersion) return;
+    const nodesData: Record<string, { x: number; y: number }> = {};
+    nodes.forEach((n) => {
+      if (n.type === 'table' || n.type === 'note' || n.type === 'enum') {
+        const data = n.data as any;
+        if (data.reviewState === 'deleted') return;
+        const key = n.type === 'table' ? data.name : n.type === 'note' ? data.noteId : data.enumId;
+        if (key) {
+          nodesData[key] = { x: Math.round(n.position.x), y: Math.round(n.position.y) };
         }
       }
-      setIsDirty(false);
-    },
+    });
+    try {
+      await updateDiagram(diagramId, undefined, diagram.projectId, dslText, nodesData);
+    } catch (err) {
+      await handleServerMutationError(err, 'Failed to save diagram changes');
+      throw err;
+    }
+    setIsDirty(false);
+  }, [diagram, diagramId, dslText, handleServerMutationError, isReadOnly, nodes, previewVersion]);
+
+  const { status: autosaveStatus, lastSavedAt, flush } = useCanvasAutosave({
+    isDirty: isDirty && !isReadOnly && !previewVersion,
+    onSave: saveDiagramSnapshot,
   });
 
-  // Keyboard shortcut: E to toggle editor sidebar, Ctrl+S to save
+  const publishedVersionsList = useMemo(
+    () => (diagram?.versions || []).filter((v: any) => v.status === 'PUBLISHED'),
+    [diagram?.versions],
+  );
+  const nextVersionNumber = useMemo(
+    () => publishedVersionsList.reduce((max: number, v: any) => Math.max(max, v.versionNumber ?? 0), 0) + 1,
+    [publishedVersionsList],
+  );
+  const isFirstPublish = publishedVersionsList.length === 0 || !diagram?.publishedDslText;
+  const hasChangesToPublish = useMemo(() => {
+    if (!diagram) return false;
+    if (!diagram.publishedDslText) return dslText.trim().length > 0;
+    return dslText !== diagram.publishedDslText;
+  }, [diagram, dslText]);
+
+  const publishSummary: PublishSummary = useMemo(() => {
+    let tablesAdded = 0;
+    let tablesModified = 0;
+    let tablesDeleted = 0;
+    let columnsAdded = 0;
+    let columnsModified = 0;
+    let columnsDeleted = 0;
+
+    for (const n of nodes) {
+      if (n.type !== 'table') continue;
+      const data = n.data as unknown as TableNodeData;
+      if (data.reviewState === 'created') tablesAdded++;
+      else if (data.reviewState === 'modified') tablesModified++;
+      else if (data.reviewState === 'deleted') tablesDeleted++;
+
+      for (const col of data.columns) {
+        if (col.reviewState === 'created') columnsAdded++;
+        else if (col.reviewState === 'modified') columnsModified++;
+        else if (col.reviewState === 'deleted') columnsDeleted++;
+      }
+    }
+    return { tablesAdded, tablesModified, tablesDeleted, columnsAdded, columnsModified, columnsDeleted };
+  }, [nodes]);
+
+  const handleConfirmPublish = useCallback(async (versionNote?: string) => {
+    if (!diagram) return;
+    setIsPublishing(true);
+    try {
+      if (isDirty) {
+        await saveDiagramSnapshot();
+      }
+      const { publishDiagram } = await import('@/features/diagram/api/mutations');
+      await publishDiagram(diagramId, diagram.projectId, versionNote);
+      setIsPublishModalOpen(false);
+      Toast.success(`Published v${nextVersionNumber}.0 successfully`);
+      queryClient.invalidateQueries({ queryKey: diagramKeys.byProject(diagram.projectId) });
+      queryClient.invalidateQueries({ queryKey: diagramKeys.detail(diagramId) });
+    } catch (error: any) {
+      await handleServerMutationError(error, 'Failed to publish diagram');
+    } finally {
+      setIsPublishing(false);
+    }
+  }, [diagram, diagramId, handleServerMutationError, isDirty, nextVersionNumber, saveDiagramSnapshot]);
+
+  // Keyboard shortcuts: E sidebar, V pointer/select, H hand/pan, Escape deselect, Ctrl+S save
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent): void => {
       if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
@@ -404,20 +497,32 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
         flush();
         return;
       }
+
+      if (e.key === 'Escape') {
+        deselectAll();
+        setNodes((ns) => ns.map((n) => (n.selected ? { ...n, selected: false } : n)));
+        setEdges((es) => es.map((edge) => (edge.selected ? { ...edge, selected: false } : edge)));
+        return;
+      }
       
       const target = e.target as HTMLElement;
       const isEditing =
         target.tagName === 'INPUT' ||
         target.tagName === 'TEXTAREA' ||
-        target.isContentEditable;
+        target.isContentEditable ||
+        target.closest('.cm-editor') !== null;
       if (isEditing) return;
       if (e.key === 'e' || e.key === 'E') {
         toggleSidebar();
+      } else if (e.key === 'v' || e.key === 'V') {
+        setTool('pointer');
+      } else if (e.key === 'h' || e.key === 'H') {
+        setTool('hand');
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [toggleSidebar, flush]);
+  }, [toggleSidebar, flush, deselectAll, setTool]);
 
 
   const handleConnect = useCallback<OnConnect>(
@@ -637,6 +742,7 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
         const y = node.position.y + (node.height ?? 200) / 2;
         setCenter(x, y, { zoom: 1, duration: 800 });
         selectMultipleTables([(node.data as unknown as TableNodeData).tableId]);
+        setNodes((ns) => ns.map((n) => ({ ...n, selected: n.id === node.id })));
       }
     };
     
@@ -681,6 +787,7 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
       .filter((n) => n.type === 'table')
       .map((n) => (n.data as unknown as TableNodeData).tableId);
     selectMultipleTables(tableIds);
+    setNodes((ns) => ns.map((n) => ({ ...n, selected: n.type === 'table' })));
   }, [nodes, selectMultipleTables]);
 
   const handleFitView = useCallback(() => {
@@ -834,17 +941,7 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
               {...(!isCanvasReadOnly && {
                 onAddTable: handleAddTableFromToolbar,
                 onAddNote: handleAddNoteFromToolbar,
-                onPublish: async () => {
-                  const { publishDiagram } = await import('@/features/diagram/api/mutations');
-                  try {
-                    await publishDiagram(diagramId, diagram!.projectId);
-                    Toast.success('Diagram published successfully');
-                    queryClient.invalidateQueries({ queryKey: diagramKeys.byProject(diagram!.projectId) });
-                    queryClient.invalidateQueries({ queryKey: diagramKeys.detail(diagramId) });
-                  } catch (error: any) {
-                    await handleServerMutationError(error, 'Failed to publish diagram');
-                  }
-                },
+                onPublish: () => setIsPublishModalOpen(true),
                 onAutoLayout: handleAutoLayout,
               })}
               onZoomIn={zoomIn}
@@ -946,7 +1043,7 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
 
         {/* Bottom Floating Status Bar */}
         <CanvasStatusBar
-          nodeCount={nodes.filter(n => n.type === 'table').length}
+          nodeCount={nodes.filter(n => n.type === 'table' && (n.data as unknown as TableNodeData).reviewState !== 'deleted').length}
           autosaveStatus={autosaveStatus}
           lastSavedAt={lastSavedAt}
         />
@@ -994,6 +1091,17 @@ function WorkspaceCanvasInner({ diagramId }: WorkspaceCanvasInnerProps): ReactNo
         open={isFeaturesOpen}
         onClose={() => setIsFeaturesOpen(false)}
         onStartTour={startTour}
+      />
+
+      <PublishDiagramModal
+        open={isPublishModalOpen}
+        onClose={() => setIsPublishModalOpen(false)}
+        onConfirm={handleConfirmPublish}
+        isLoading={isPublishing}
+        nextVersionNumber={nextVersionNumber}
+        isFirstPublish={isFirstPublish}
+        hasChanges={hasChangesToPublish}
+        summary={publishSummary}
       />
     </div>
   );

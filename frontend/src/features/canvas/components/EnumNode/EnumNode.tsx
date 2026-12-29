@@ -12,7 +12,7 @@ export const EnumNode = memo(function EnumNode({ data, selected }: EnumNodeProps
 
   return (
     <div
-      className="rounded-lg overflow-hidden bg-card text-foreground"
+      className="rounded-lg overflow-hidden bg-card text-foreground select-none"
       style={{
         minWidth: 200,
         border: selected ? '2px solid hsl(var(--selected))' : '1px solid hsl(var(--border))',

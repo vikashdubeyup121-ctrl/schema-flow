@@ -7,7 +7,7 @@ export class PublishService {
     private readonly versionRepository: VersionRepository
   ) {}
 
-  async publishDraft(diagramId: string, userId: string, revisionNumber: number): Promise<DiagramVersion> {
+  async publishDraft(diagramId: string, userId: string, revisionNumber: number, versionNote?: string): Promise<DiagramVersion> {
     const draft = await this.versionRepository.findDraftByDiagramId(diagramId);
     if (!draft) throw new Error('DRAFT_NOT_FOUND');
 
@@ -23,6 +23,7 @@ export class PublishService {
           status: 'PUBLISHED',
           publishedBy: userId,
           publishedAt: new Date(),
+          ...(versionNote?.trim() ? { versionNote: versionNote.trim() } : {}),
         },
       });
 

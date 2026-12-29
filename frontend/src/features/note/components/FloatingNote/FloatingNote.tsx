@@ -9,17 +9,9 @@ import type { FloatingNoteProps } from './FloatingNote.types';
 export const FloatingNote = memo(function FloatingNote({ noteId }: FloatingNoteProps): ReactNode {
   const note = useNoteStore((s) => s.notes[noteId]);
   const isSelected = useCanvasSelectionStore((s) => s.selectedNoteIds.has(noteId));
-  const selectNote = useCanvasSelectionStore((s) => s.selectNote);
 
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState('');
-
-  const handleClick = useCallback(
-    (e: MouseEvent) => {
-      selectNote(noteId, e.metaKey || e.ctrlKey);
-    },
-    [noteId, selectNote],
-  );
 
   const handleDoubleClick = useCallback((e: MouseEvent) => {
     if (!note) return;
@@ -81,9 +73,8 @@ export const FloatingNote = memo(function FloatingNote({ noteId }: FloatingNoteP
 
   return (
     <div
-      onClick={handleClick}
       onDoubleClick={handleDoubleClick}
-      className="rounded-lg flex flex-col overflow-hidden cursor-pointer group/note"
+      className={`rounded-lg flex flex-col overflow-hidden group/note ${isEditing ? '' : 'select-none'}`}
       style={{
         backgroundColor: note.color ? `color-mix(in srgb, ${note.color} 10%, hsl(var(--card)))` : 'hsl(var(--card))',
         border: borderStyle,
@@ -91,6 +82,10 @@ export const FloatingNote = memo(function FloatingNote({ noteId }: FloatingNoteP
         minHeight: CANVAS.NOTE_MIN_HEIGHT,
         width: note.width,
         height: note.height,
+        boxShadow: isSelected
+          ? '0 0 0 2px hsl(var(--selected) / 0.3), 0 10px 24px -6px rgba(0, 0, 0, 0.22)'
+          : '0 2px 8px -2px rgba(15, 23, 42, 0.12)',
+        transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
       }}
     >
       <NoteHeader 

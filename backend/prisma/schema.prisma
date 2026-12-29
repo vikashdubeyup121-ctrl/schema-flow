@@ -145,6 +145,7 @@ model DiagramVersion {
   createdBy        String        @map("created_by")
   publishedBy      String?       @map("published_by")
   dslText          String?       @map("dsl_text")
+  versionNote      String?       @map("version_note")
   revisionNumber   Int           @default(1) @map("revision_number")
   createdAt        DateTime      @default(now()) @map("created_at")
   publishedAt      DateTime?     @map("published_at")

@@ -18,6 +18,11 @@ export const ViewportSchema = z.object({
   zoom: z.number().min(0.1).max(4.0),
 });
 
+export const PublishDiagramSchema = z.object({
+  versionNote: z.string().trim().max(500, 'Version note must be 500 characters or less').optional(),
+});
+
 export type CreateDiagramDto = z.infer<typeof CreateDiagramSchema>;
 export type UpdateDiagramDto = z.infer<typeof UpdateDiagramSchema>;
 export type ViewportDto = z.infer<typeof ViewportSchema>;
+export type PublishDiagramDto = z.infer<typeof PublishDiagramSchema>;
